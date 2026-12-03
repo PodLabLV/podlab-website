@@ -6,6 +6,13 @@ import { createAccessLink } from '@/lib/portal-invite';
 import { emailLayout, EMAIL_STYLE, escapeHtml, sendPortalEmail, SITE_URL } from '@/lib/portal-email';
 import { isElite, studioDayUrl } from '@/lib/portal/studio-day';
 import { EL_WELCOME_ON_FILE, studioDayEmailBlock } from '@/lib/portal/studio-day-email';
+import {
+  deadlineWords,
+  scriptDeadlineCopy,
+  scriptsReadyDeadlineLine,
+  vslIntakeCopy,
+  type DeadlineStage,
+} from '@/lib/portal/vsl-deadline';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,12 +49,29 @@ interface Payload {
   /** reminder: which step the client is holding up, and which nudge (1 = day 2, 2 = day 5). */
   step?: 'intake' | 'assetslab' | 'scripts' | 'storyboard' | 'site';
   nudge?: number;
+  /**
+   * Free VSL: the studio session (ISO). "new" adds the script due time (12 hours
+   * before), "vsl_intake" names the session, "script_deadline" needs it.
+   */
+  shootAt?: string;
+  /** script_deadline: "first" (about 24 hours out) or "final" (at the 12-hour deadline). */
+  stage?: DeadlineStage;
   dryRun?: boolean;
   /** false = create/link the client only, no login and no email (publish first, then call again). */
   send?: boolean;
 }
 
-type Kind = 'new' | 'revised' | 'reminder' | 'el_welcome' | 'assetslab_ready' | 'assets_ready' | 'storyboard_ready' | 'site_ready';
+type Kind =
+  | 'new'
+  | 'revised'
+  | 'reminder'
+  | 'el_welcome'
+  | 'assetslab_ready'
+  | 'assets_ready'
+  | 'storyboard_ready'
+  | 'site_ready'
+  | 'vsl_intake'
+  | 'script_deadline';
 
 interface Copy {
   subject: string;
@@ -61,7 +85,7 @@ interface Copy {
   primary?: 'intakeUrl' | 'previewUrl';
 }
 
-const COPY: Record<Exclude<Kind, 'revised' | 'reminder'>, Copy> = {
+const COPY: Record<Exclude<Kind, 'revised' | 'reminder' | 'vsl_intake' | 'script_deadline'>, Copy> = {
   new: {
     subject: 'Your video scripts are ready to review',
     kicker: 'Scripts ready',
@@ -164,7 +188,10 @@ const HTTPS = /^https:\/\/[^\s"<>]+$/i;
  * (vsllab and the EssentialsLab pipeline via Hermes): make sure the client has a
  * portal and a login, then send one email from info@ for the step they're on
  * (see COPY: scripts, EL welcome + intake, AssetsLab + studio day, assets,
- * storyboard, site preview, or a revision).
+ * storyboard, site preview, or a revision). Free VSL adds vsl_intake (the
+ * 22-question intake as the button, plus a portal login) and script_deadline
+ * (scripts due 12 hours before the shoot; first ~24h out, final at 12h). With
+ * shootAt, "new" also states the session time and the due time.
  *
  * Creates the portal_clients row when the email is new, and a login when there
  * isn't one. A client who has never set a password gets a set-password link in
@@ -191,15 +218,33 @@ export async function POST(req: Request) {
   if (!EMAIL_OK.test(email) || email.endsWith('.invalid')) {
     return NextResponse.json({ error: 'A real email address is required.' }, { status: 400 });
   }
-  const kinds: Kind[] = ['new', 'revised', 'reminder', 'el_welcome', 'assetslab_ready', 'assets_ready', 'storyboard_ready', 'site_ready'];
+  const kinds: Kind[] = [
+    'new',
+    'revised',
+    'reminder',
+    'el_welcome',
+    'assetslab_ready',
+    'assets_ready',
+    'storyboard_ready',
+    'site_ready',
+    'vsl_intake',
+    'script_deadline',
+  ];
   const kind: Kind = p.kind && kinds.includes(p.kind) ? p.kind : 'new';
   if (kind === 'reminder' && !(p.step && p.step in REMINDER_STEP)) {
     return NextResponse.json({ error: 'reminder needs step: intake | assetslab | scripts | storyboard | site' }, { status: 400 });
   }
   const onFile = kind === 'el_welcome' && p.intakeOnFile === true;
+  // Free VSL session time, in plain words (null when missing or not a date).
+  const shoot = deadlineWords(p.shootAt);
+  if (kind === 'script_deadline' && (!shoot || (p.stage !== 'first' && p.stage !== 'final'))) {
+    return NextResponse.json({ error: 'script_deadline needs shootAt (ISO) and stage: first | final' }, { status: 400 });
+  }
   const c: Copy =
     kind === 'revised' ? revisedCopy(p.label ?? 'scripts')
     : kind === 'reminder' ? reminderCopy(p.step as keyof typeof REMINDER_STEP, Number(p.nudge) || 1)
+    : kind === 'vsl_intake' ? vslIntakeCopy(shoot)
+    : kind === 'script_deadline' ? scriptDeadlineCopy(p.stage as DeadlineStage, shoot!)
     : onFile ? EL_WELCOME_ON_FILE
     : COPY[kind];
   for (const k of ['intakeUrl', 'bookingUrl', 'previewUrl', 'studioUrl'] as const) {
@@ -255,7 +300,7 @@ export async function POST(req: Request) {
   if (p.dryRun) return NextResponse.json({ dryRun: true, clientId: client.id, kind, hasLogin: Boolean(client.user_id), studioDay: true });
   if (p.send === false) return NextResponse.json({ clientId: client.id, created, emailed: false });
 
-  if ((kind === 'revised' || kind === 'reminder') && client.notify_email === false) {
+  if ((kind === 'revised' || kind === 'reminder' || kind === 'script_deadline') && client.notify_email === false) {
     return NextResponse.json({ clientId: client.id, created, emailed: false, skipped: 'notify_email is off' });
   }
 
@@ -312,6 +357,12 @@ export async function POST(req: Request) {
   if (kind === 'assetslab_ready' && p.bookingUrl) {
     extra.push(`        <p style="${EMAIL_STYLE.lead}margin-top:28px;">While you review, pick your studio day: <a href="${p.bookingUrl}" style="${EMAIL_STYLE.link}">book your studio session</a>.</p>`);
     extraText.push(`Pick your studio day: ${p.bookingUrl}`);
+  }
+  // Free VSL scripts ready: when they are due, with the real session time.
+  if (kind === 'new' && shoot) {
+    const line = scriptsReadyDeadlineLine(shoot);
+    extra.push(`        <p style="${EMAIL_STYLE.lead}margin-top:28px;">${escapeHtml(line)}</p>`);
+    extraText.push(line);
   }
   if (studioUrl && !studioIsButton) {
     const block = studioDayEmailBlock(studioUrl);
