@@ -140,6 +140,7 @@ export default function ScriptReview({ scriptId, embedded = false, refreshKey = 
   const [flash, setFlash] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [prompting, setPrompting] = useState(false);
+  const [generalOpen, setGeneralOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setData(await loadScript(scriptId));
@@ -292,7 +293,7 @@ export default function ScriptReview({ scriptId, embedded = false, refreshKey = 
         )}
       </div>
 
-      <div className="mt-8 space-y-4">
+      <div className={embedded ? 'mt-4 space-y-3 empty:hidden' : 'mt-8 space-y-4'}>
         {!isCurrent && (
           <p className="border-l-2 border-p-ink/25 pl-5 text-base text-p-ink/80">
             You&apos;re reading v{version.version_no}, an earlier version. It&apos;s frozen.{' '}
@@ -301,7 +302,7 @@ export default function ScriptReview({ scriptId, embedded = false, refreshKey = 
             </button>
           </p>
         )}
-        {version.note && (
+        {version.note && version.version_no > 1 && (
           <div className="border-l-2 border-p-brandink pl-5">
             <span className="portal-label block !text-[12px] text-p-brandink">What changed in v{version.version_no}</span>
             <p className="mt-2 text-base leading-relaxed text-p-ink/85">{version.note}</p>
@@ -330,13 +331,13 @@ export default function ScriptReview({ scriptId, embedded = false, refreshKey = 
       </div>
 
       {/* The script. Every paragraph is a note anchor. */}
-      <ol className="mt-8 border-t border-p-line">
+      <ol className={embedded ? 'border-p-line' : 'mt-8 border-t border-p-line'}>
         {blocks.map((text, i) => {
           const blockNotes = onBlock(i);
           const active = openBlock === i;
           return (
             <li key={`${version.id}-${i}`} className="group border-b border-p-line">
-              <div className={`grid grid-cols-[1.75rem_1fr] gap-3 py-5 sm:grid-cols-[2.5rem_1fr_auto] sm:gap-5 ${active ? 'bg-p-brand/[0.04]' : ''}`}>
+              <div className={`grid grid-cols-[1.75rem_1fr] gap-3 sm:grid-cols-[2.5rem_1fr_auto] sm:gap-5 ${embedded ? 'py-3.5' : 'py-5'} ${active ? 'bg-p-brand/[0.04]' : ''}`}>
                 <span className={`portal-label pt-1 !text-[12px] ${blockNotes.length ? 'text-p-warn' : 'text-p-ink/65'}`}>
                   {String(i + 1).padStart(2, '0')}
                 </span>
@@ -374,93 +375,167 @@ export default function ScriptReview({ scriptId, embedded = false, refreshKey = 
         })}
       </ol>
 
-      <div className="mt-12 grid gap-10 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <span className="portal-label block text-p-brandink">Notes on the whole script</span>
-          <div className="mt-4 space-y-2">
-            {general.map((c) => (
-              <Note key={c.id} comment={c} replies={repliesTo(c.id)} version={version} />
-            ))}
-            {orphaned.map((c) => (
-              <Note key={c.id} comment={c} replies={repliesTo(c.id)} version={version} />
-            ))}
-            {general.length === 0 && orphaned.length === 0 && !canAct && (
-              <p className="text-base text-p-ink/70">No general notes on this version.</p>
-            )}
-            {canAct && (
-              <Composer busy={busy} placeholder="Tone, length, anything that isn't about one line." onSubmit={saveNote(null)} />
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-2">
-          <span className="portal-label block text-p-brandink">Your call</span>
+      {embedded ? (
+        <div className="mt-5">
+          {(general.length > 0 || orphaned.length > 0) && (
+            <div className="mb-4 space-y-2">
+              {[...general, ...orphaned].map((c) => (
+                <Note key={c.id} comment={c} replies={repliesTo(c.id)} version={version} />
+              ))}
+            </div>
+          )}
           {approval || (isCurrent && currentApproval) ? (
-            <Card className="mt-4 p-5">
-              <p className="portal-label !text-[12px] text-p-brandink">Approved</p>
-              <p className="mt-2 text-base leading-relaxed text-p-ink/85">
-                {(approval ?? currentApproval)!.approved_by_name} approved v{version.version_no} on{' '}
-                {formatDate((approval ?? currentApproval)!.approved_at)}. This version is locked; it&apos;s what we shoot.
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <p className="text-base text-p-ink/85">
+                <span className="portal-label mr-2 !text-[12px] text-p-brandink">Approved</span>
+                {(approval ?? currentApproval)!.approved_by_name}, {formatDate((approval ?? currentApproval)!.approved_at)}. Locked; it&apos;s what we shoot.
               </p>
-              <button onClick={() => setPrompting(true)} className={`${primaryBtn} mt-5 w-full sm:w-auto`}>
+              <button onClick={() => setPrompting(true)} className={ghostBtn}>
                 Open teleprompter
               </button>
-            </Card>
+            </div>
           ) : canAct ? (
-            <Card className="mt-4 p-5">
-              {unsent.length > 0 ? (
-                <>
-                  <p className="text-base leading-relaxed text-p-ink/85">
-                    You have <span className="font-semibold text-p-warn">{unsent.length} unsent note{unsent.length === 1 ? '' : 's'}</span>.
-                    Send them and we&apos;ll come back with the next version.
-                  </p>
-                  <button onClick={sendNotes} disabled={busy} className={`${primaryBtn} mt-4 w-full`}>
-                    Send {unsent.length} note{unsent.length === 1 ? '' : 's'} to PodLab
-                  </button>
-                </>
-              ) : (
-                <p className="text-base leading-relaxed text-p-ink/80">
-                  {(script.status || '').toLowerCase() === 'changes requested'
-                    ? "We have your notes and we're rewriting. Add more any time."
-                    : 'Something to change? Add a note to any paragraph with + Note, then send them in one go.'}
-                </p>
+            <>
+              {generalOpen && (
+                <div className="mb-4">
+                  <Composer
+                    autoFocus
+                    busy={busy}
+                    placeholder="Tone, length, anything that isn't about one line."
+                    onSubmit={async (text) => {
+                      const ok = await saveNote(null)(text);
+                      if (ok) setGeneralOpen(false);
+                      return ok;
+                    }}
+                    onCancel={() => setGeneralOpen(false)}
+                  />
+                </div>
               )}
-
-              <div className="mt-6 border-t border-p-line pt-5">
-                {!confirming ? (
-                  <>
-                    <p className="text-base leading-relaxed text-p-ink/80">
-                      Approving locks v{version.version_no} as the script we shoot.
-                      {unsent.length > 0 ? ' Your unsent notes will be closed.' : ''}
-                    </p>
-                    <button onClick={() => setConfirming(true)} disabled={busy} className={`${unsent.length ? ghostBtn : primaryBtn} mt-4 w-full`}>
-                      Approve v{version.version_no}
+              {!confirming ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {unsent.length > 0 && (
+                    <button onClick={sendNotes} disabled={busy} className={primaryBtn}>
+                      Send {unsent.length} note{unsent.length === 1 ? '' : 's'} to PodLab
                     </button>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-base leading-relaxed text-p-ink/85">
-                      Lock v{version.version_no} as {[client.first_name, client.last_name].filter(Boolean).join(' ') || client.business_name}? We record who approved it and when.
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <button onClick={approve} disabled={busy} className={primaryBtn}>
-                        {busy ? 'Recording' : 'Yes, approve'}
-                      </button>
-                      <button onClick={() => setConfirming(false)} disabled={busy} className={ghostBtn}>
-                        Not yet
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </Card>
+                  )}
+                  <button onClick={() => setConfirming(true)} disabled={busy} className={unsent.length ? ghostBtn : primaryBtn}>
+                    Approve this script
+                  </button>
+                  {!generalOpen && (
+                    <button onClick={() => setGeneralOpen(true)} className="portal-label px-3 py-3 !text-[12px] text-p-ink/70 transition hover:text-p-brandink">
+                      + Note on the whole script
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <p className="text-base text-p-ink/85">
+                    Lock v{version.version_no} as what we shoot?{unsent.length > 0 ? ' Your unsent notes will be closed.' : ''}
+                  </p>
+                  <button onClick={approve} disabled={busy} className={primaryBtn}>
+                    {busy ? 'Recording' : 'Yes, approve'}
+                  </button>
+                  <button onClick={() => setConfirming(false)} disabled={busy} className={ghostBtn}>
+                    Not yet
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
-            <p className="mt-4 text-base leading-relaxed text-p-ink/75">
+            <p className="text-base text-p-ink/75">
               {isCurrent ? 'This script is locked.' : `Decisions happen on the current version, v${script.current_version}.`}
             </p>
           )}
         </div>
-      </div>
+      ) : (
+        <div className="mt-12 grid gap-10 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <span className="portal-label block text-p-brandink">Notes on the whole script</span>
+            <div className="mt-4 space-y-2">
+              {general.map((c) => (
+                <Note key={c.id} comment={c} replies={repliesTo(c.id)} version={version} />
+              ))}
+              {orphaned.map((c) => (
+                <Note key={c.id} comment={c} replies={repliesTo(c.id)} version={version} />
+              ))}
+              {general.length === 0 && orphaned.length === 0 && !canAct && (
+                <p className="text-base text-p-ink/70">No general notes on this version.</p>
+              )}
+              {canAct && (
+                <Composer busy={busy} placeholder="Tone, length, anything that isn't about one line." onSubmit={saveNote(null)} />
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <span className="portal-label block text-p-brandink">Your call</span>
+            {approval || (isCurrent && currentApproval) ? (
+              <Card className="mt-4 p-5">
+                <p className="portal-label !text-[12px] text-p-brandink">Approved</p>
+                <p className="mt-2 text-base leading-relaxed text-p-ink/85">
+                  {(approval ?? currentApproval)!.approved_by_name} approved v{version.version_no} on{' '}
+                  {formatDate((approval ?? currentApproval)!.approved_at)}. This version is locked; it&apos;s what we shoot.
+                </p>
+                <button onClick={() => setPrompting(true)} className={`${primaryBtn} mt-5 w-full sm:w-auto`}>
+                  Open teleprompter
+                </button>
+              </Card>
+            ) : canAct ? (
+              <Card className="mt-4 p-5">
+                {unsent.length > 0 ? (
+                  <>
+                    <p className="text-base leading-relaxed text-p-ink/85">
+                      You have <span className="font-semibold text-p-warn">{unsent.length} unsent note{unsent.length === 1 ? '' : 's'}</span>.
+                      Send them and we&apos;ll come back with the next version.
+                    </p>
+                    <button onClick={sendNotes} disabled={busy} className={`${primaryBtn} mt-4 w-full`}>
+                      Send {unsent.length} note{unsent.length === 1 ? '' : 's'} to PodLab
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-base leading-relaxed text-p-ink/80">
+                    {(script.status || '').toLowerCase() === 'changes requested'
+                      ? "We have your notes and we're rewriting. Add more any time."
+                      : 'Something to change? Add a note to any paragraph with + Note, then send them in one go.'}
+                  </p>
+                )}
+
+                <div className="mt-6 border-t border-p-line pt-5">
+                  {!confirming ? (
+                    <>
+                      <p className="text-base leading-relaxed text-p-ink/80">
+                        Approving locks v{version.version_no} as the script we shoot.
+                        {unsent.length > 0 ? ' Your unsent notes will be closed.' : ''}
+                      </p>
+                      <button onClick={() => setConfirming(true)} disabled={busy} className={`${unsent.length ? ghostBtn : primaryBtn} mt-4 w-full`}>
+                        Approve v{version.version_no}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-base leading-relaxed text-p-ink/85">
+                        Lock v{version.version_no} as {[client.first_name, client.last_name].filter(Boolean).join(' ') || client.business_name}? We record who approved it and when.
+                      </p>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button onClick={approve} disabled={busy} className={primaryBtn}>
+                          {busy ? 'Recording' : 'Yes, approve'}
+                        </button>
+                        <button onClick={() => setConfirming(false)} disabled={busy} className={ghostBtn}>
+                          Not yet
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </Card>
+            ) : (
+              <p className="mt-4 text-base leading-relaxed text-p-ink/75">
+                {isCurrent ? 'This script is locked.' : `Decisions happen on the current version, v${script.current_version}.`}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }
