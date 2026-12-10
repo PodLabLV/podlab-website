@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePortal } from '@/lib/portal-data';
 import type { NavPayload } from '@/app/api/portal/nav/route';
-import type { Mission } from '@/lib/portal/game';
 import { PotatoTray } from '@/components/portal/HotPotato';
 import { viewAsClientId } from '@/lib/portal/view-as';
 
@@ -27,46 +26,32 @@ interface Group {
   items: Item[];
 }
 
+// Trimmed 2026-12-09 (Hiram: "it's so sloppy"). Across 16 live clients: Game
+// Plan was used by 1, Content Plan by 0, Reports by 0, the Growth Chain check
+// by 1 with nothing unlocked for anyone, and Delivery phases sat at 0 while
+// cuts were already in review. Those pages still exist at their URLs; they are
+// just off the menu. Add one back only when a client asks for it.
 const GROUPS: Group[] = [
-  { key: 'home', label: null, items: [{ href: '/portal', label: 'Dashboard' }] },
   {
-    key: 'turn',
-    label: 'Your turn',
+    key: 'work',
+    label: null,
     items: [
+      { href: '/portal', label: 'Home' },
       { href: '/portal/production', label: 'Your Videos', show: 'production', badge: 'production' },
-      { href: '/portal/intake', label: 'Intake', show: 'intake', badge: 'intake', done: 'intake' },
       { href: '/portal/scripts', label: 'Scripts', show: 'scripts', badge: 'scripts' },
       { href: '/portal/deliverables', label: 'Files to Review', show: 'deliverables', badge: 'deliverables' },
-      { href: '/portal/brand', label: 'Brand', badge: 'brand', done: 'brand' },
+      { href: '/portal/intake', label: 'Intake', show: 'intake', badge: 'intake', done: 'intake' },
       { href: '/portal/actions', label: 'Action Items', show: 'actions', badge: 'actions' },
-    ],
-  },
-  {
-    key: 'build',
-    label: 'Your build',
-    items: [
-      { href: '/portal/plan', label: 'Game Plan' },
-      { href: '/portal/content', label: 'Content Plan' },
-      { href: '/portal/growth', label: 'Growth Chain', show: 'growth' },
+      { href: '/portal/brand', label: 'Brand', badge: 'brand', done: 'brand' },
       { href: '/portal/document', label: 'Clarity Document', show: 'document' },
-      { href: '/portal/delivery', label: 'Delivery', show: 'delivery' },
-    ],
-  },
-  {
-    key: 'results',
-    label: 'Results',
-    items: [
-      { href: '/portal/progress', label: 'Progress & Delivered' },
-      { href: '/portal/referrals', label: 'Referrals', show: 'referrals' },
-      { href: '/portal/reports', label: 'Reports', show: 'reports' },
     ],
   },
   {
     key: 'account',
     label: 'Account',
     items: [
-      { href: '/portal/answers', label: 'Your Answers' },
       { href: '/portal/invoices', label: 'Invoices', show: 'invoices' },
+      { href: '/portal/referrals', label: 'Referrals', show: 'referrals' },
       { href: '/portal/profile', label: 'Profile' },
     ],
   },
@@ -132,100 +117,6 @@ function useFolds(defaults: Record<string, boolean>): [Record<string, boolean>, 
   return [folds, toggle];
 }
 
-/** A repeatable mission with nothing waiting but nothing earned yet isn't "done" to the eye. */
-const earned = (m: Mission) => m.done && (m.count === undefined || m.count > 0);
-
-/** The level card: level, bar, and the one mission that moves it. */
-function LevelCard({ nav, clientId, onNavigate, folded, onFold }: { nav: NavPayload; clientId: string; onNavigate: () => void; folded: boolean; onFold: () => void }) {
-  const { game } = nav;
-  const [open, setOpen] = useState(false);
-  const [levelUp, setLevelUp] = useState(false);
-
-  // Celebrate once per level, per browser. Storage can be blocked; then we just skip it.
-  useEffect(() => {
-    const key = `podlab:level:${clientId}`;
-    try {
-      const seen = Number(localStorage.getItem(key) ?? '0');
-      if (seen && game.level.n > seen) {
-        setLevelUp(true);
-        const t = setTimeout(() => setLevelUp(false), 6000);
-        localStorage.setItem(key, String(game.level.n));
-        return () => clearTimeout(t);
-      }
-      if (!seen || game.level.n < seen) localStorage.setItem(key, String(game.level.n));
-    } catch {}
-  }, [clientId, game.level.n]);
-
-  const left = game.level.next === null ? 0 : game.level.next - game.score;
-  const next = game.nextMission;
-
-  return (
-    <div className={`mx-4 mt-4 border p-4 transition-colors ${levelUp ? 'border-p-brandink bg-p-brand/10' : 'border-p-line bg-p-card'}`}>
-      <button onClick={onFold} aria-expanded={!folded} className="flex w-full items-center justify-between gap-2 text-left">
-        <span className="portal-label !text-[12px] text-p-brandink">
-          {levelUp ? 'Level up · ' : ''}Level {game.level.n} · {game.level.name}
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="portal-label !text-[11px] text-p-ink/65">{game.score} pts</span>
-          <span className="text-p-ink/70">
-            <Chevron open={!folded} />
-          </span>
-        </span>
-      </button>
-      <div
-        className="mt-3 h-1.5 bg-p-line"
-        role="progressbar"
-        aria-label={`Level ${game.level.n} progress`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={game.pct}
-      >
-        <div className="h-full bg-p-brand transition-[width] duration-700" style={{ width: `${Math.max(3, game.pct)}%` }} />
-      </div>
-      {!folded && (
-      <>
-      <p className="mt-2 text-[14px] text-p-ink/70">{game.level.next === null ? 'Top level. Record once, sell forever.' : `${left} pts to level ${game.level.n + 1}`}</p>
-
-      {next ? (
-        <Link href={next.href} onClick={onNavigate} className="group mt-3 flex items-center justify-between gap-2 border-t border-p-line pt-3">
-          <span className="min-w-0">
-            <span className="portal-label block !text-[11px] text-p-ink/65">Next mission</span>
-            <span className="mt-1 block break-words text-[16px] text-p-ink group-hover:text-p-brandink">{next.title}</span>
-          </span>
-          <span className="portal-label shrink-0 bg-p-brand px-2 py-1 !text-[11px] text-black">+{next.points}</span>
-        </Link>
-      ) : (
-        <p className="mt-3 border-t border-p-line pt-3 text-[15px] text-p-ink/75">Nothing waiting on you. We&apos;re building.</p>
-      )}
-
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="portal-label mt-3 flex items-center gap-1.5 !text-[11px] text-p-ink/65 hover:text-p-brandink">
-        All missions <Chevron open={open} />
-      </button>
-      {open && (
-        <ul className="mt-2 space-y-1.5">
-          {game.missions.map((m) => (
-            <li key={m.key}>
-              <Link href={m.href} onClick={onNavigate} className="flex items-center gap-2 text-[15px] hover:text-p-brandink">
-                <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center border ${earned(m) ? 'border-p-brandink bg-p-brand text-black' : 'border-p-ink/20'}`}>
-                  {earned(m) && <Check size={8} />}
-                </span>
-                <span className={`min-w-0 flex-1 break-words ${earned(m) ? 'text-p-ink/70' : 'text-p-ink/85'}`}>
-                  {m.title}
-                </span>
-                <span className="portal-label shrink-0 !text-[11px] text-p-ink/65">
-                  {m.count !== undefined ? `${m.count}×${m.points}` : `+${m.points}`}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      </>
-      )}
-    </div>
-  );
-}
-
 export default function SidebarNav({ isStaff, onNavigate }: { isStaff: boolean; onNavigate: () => void }) {
   const pathname = usePathname();
   const { client } = usePortal();
@@ -233,7 +124,7 @@ export default function SidebarNav({ isStaff, onNavigate }: { isStaff: boolean; 
   const [previewing] = useState(() => Boolean(viewAsClientId()));
   const isActive = (href: string) => (href === '/portal' ? pathname === '/portal' : pathname.startsWith(href));
   // true = folded. Everything starts open; a reader folds what they don't need.
-  const [folds, toggleFold] = useFolds({ level: false, account: false });
+  const [folds, toggleFold] = useFolds({ account: false });
 
   // Without a payload (staff, or the call failed) everything shows: hiding is a nicety, never a lockout.
   const visible = (i: Item) => !nav || !i.show || nav.show[i.show] || isActive(i.href);
@@ -246,7 +137,6 @@ export default function SidebarNav({ isStaff, onNavigate }: { isStaff: boolean; 
 
   return (
     <>
-      {nav && client && <LevelCard nav={nav} clientId={client.id} onNavigate={onNavigate} folded={Boolean(folds.level)} onFold={() => toggleFold('level')} />}
       {client && !isStaff && <PotatoTray onNavigate={onNavigate} />}
 
       <nav aria-label="Portal" className="flex-1 overflow-y-auto py-4">
@@ -306,8 +196,6 @@ export default function SidebarNav({ isStaff, onNavigate }: { isStaff: boolean; 
                         <span className="text-p-brandink" aria-label="Done">
                           <Check />
                         </span>
-                      ) : item.href === '/portal/growth' && nav?.chain.available ? (
-                        <span className="portal-label !text-[11px] text-p-ink/65">{nav.chain.unlocked}/8</span>
                       ) : null}
                     </Link>
                   );
