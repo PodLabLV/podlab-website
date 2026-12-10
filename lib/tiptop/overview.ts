@@ -88,7 +88,7 @@ export interface Overview {
 
 const money = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-US')}`;
 
-async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+async function safeRun<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await fn();
   } catch (err) {
@@ -97,30 +97,38 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-export async function buildOverview(db: SupabaseClient, caller: PortalCaller): Promise<Overview> {
+export type OverviewBlock = 'profile' | 'chain' | 'phases' | 'production' | 'scripts' | 'deliverables' | 'actionItems' | 'intake' | 'invoices' | 'document' | 'brand' | 'potatoes' | 'plans' | 'content';
+
+/**
+ * `skip` leaves blocks at their empty value without reading them. The sidebar
+ * uses it: it needs six of these, and the rest only made it slower.
+ */
+export async function buildOverview(db: SupabaseClient, caller: PortalCaller, opts: { skip?: OverviewBlock[] } = {}): Promise<Overview> {
   const id = caller.clientId;
+  const skipped = new Set(opts.skip ?? []);
+  const safe = <T>(fn: () => Promise<T>, fallback: T, block: OverviewBlock): Promise<T> => (skipped.has(block) ? Promise.resolve(fallback) : safeRun(fn, fallback));
 
   const [profile, chain, phases, production, scripts, deliverables, actionItems, intake, invoices, document, brand, potatoes, plans, content] = await Promise.all([
-    safe(() => loadProfile(db, id), null),
-    safe(() => chainBlock(db, id), emptyChain()),
-    safe(() => phasesBlock(db, id), []),
-    safe(() => productionBlock(db, id), { available: false, videos: [] }),
-    safe(() => scriptsBlock(db, id), { available: false, items: [] }),
-    safe(() => deliverablesBlock(db, id), { available: false, items: [] }),
-    safe(() => actionsBlock(db, id), { open: [], done: 0 }),
-    safe(() => intakeBlock(db, id), { total: 0, answered: 0, requiredLeft: 0, submitted: false }),
-    safe(() => invoicesBlock(db, id), { open: [], paidCount: 0 }),
-    safe(() => documentBlock(db, id), { has: false, editable: false, historyReady: false, versions: 0 }),
-    safe(() => brandBlock(db, id), emptyBrand()),
-    safe(() => potatoesFor(db, id), [] as Potato[]),
+    safe(() => loadProfile(db, id), null, 'profile'),
+    safe(() => chainBlock(db, id), emptyChain(), 'chain'),
+    safe(() => phasesBlock(db, id), [], 'phases'),
+    safe(() => productionBlock(db, id), { available: false, videos: [] }, 'production'),
+    safe(() => scriptsBlock(db, id), { available: false, items: [] }, 'scripts'),
+    safe(() => deliverablesBlock(db, id), { available: false, items: [] }, 'deliverables'),
+    safe(() => actionsBlock(db, id), { open: [], done: 0 }, 'actionItems'),
+    safe(() => intakeBlock(db, id), { total: 0, answered: 0, requiredLeft: 0, submitted: false }, 'intake'),
+    safe(() => invoicesBlock(db, id), { open: [], paidCount: 0 }, 'invoices'),
+    safe(() => documentBlock(db, id), { has: false, editable: false, historyReady: false, versions: 0 }, 'document'),
+    safe(() => brandBlock(db, id), emptyBrand(), 'brand'),
+    safe(() => potatoesFor(db, id), [] as Potato[], 'potatoes'),
     safe(async () => {
       const r = await loadPlans(db, id);
       return { available: r.ready, items: r.plans };
-    }, { available: false, items: [] as GamePlan[] }),
+    }, { available: false, items: [] as GamePlan[] }, 'plans'),
     safe(async () => {
       const r = await loadContentPlan(db, id);
       return { available: r.ready, items: r.items };
-    }, { available: false, items: [] as ContentItem[] }),
+    }, { available: false, items: [] as ContentItem[] }, 'content'),
   ]);
 
   const o: Overview = {

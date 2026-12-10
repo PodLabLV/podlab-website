@@ -42,10 +42,12 @@ export interface CardScope {
 }
 
 export async function clientCardScope(db: SupabaseClient, clientId: string): Promise<CardScope | null> {
-  const boardIds = await linkedBoardIds(db, clientId);
+  // Before the migration runs the shared-cards table doesn't exist: no shared cards, nothing breaks.
+  const [boardIds, { data }] = await Promise.all([
+    linkedBoardIds(db, clientId),
+    db.from('portal_client_cards').select('card_id').eq('client_id', clientId),
+  ]);
   if (boardIds === null) return null;
-  // Before the migration runs the table doesn't exist: no shared cards, nothing breaks.
-  const { data } = await db.from('portal_client_cards').select('card_id').eq('client_id', clientId);
   return { boardIds, sharedIds: (data ?? []).map((r: { card_id: string }) => r.card_id) };
 }
 
