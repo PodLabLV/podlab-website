@@ -46,18 +46,19 @@ export async function resolveCaller(
   // Staff "view as client": a staff session plus x-portal-view-as answers as
   // that client, for reads only. Any write in view-as mode is refused here,
   // so no route can act on a client's account from a preview.
+  // The staff check and the client row are independent reads: run them together.
   const viewAs = viewAsId(req);
-  if (viewAs) {
-    if (!['GET', 'HEAD'].includes(req.method) || !(await isStaff(db, userData.user))) return null;
-  }
+  const [staff, { data: client }] = await Promise.all([
+    isStaff(db, userData.user),
+    viewAs
+      ? db.from('portal_clients').select('id, business_name, first_name, last_name, crm_lead_id').eq('id', viewAs).maybeSingle()
+      : db.from('portal_clients').select('id, business_name, first_name, last_name, crm_lead_id').eq('user_id', userData.user.id).maybeSingle(),
+  ]);
 
-  const { data: client } = await (viewAs
-    ? db.from('portal_clients').select('id, business_name, first_name, last_name, crm_lead_id').eq('id', viewAs).maybeSingle()
-    : db
-        .from('portal_clients')
-        .select('id, business_name, first_name, last_name, crm_lead_id')
-        .eq('user_id', userData.user.id)
-        .maybeSingle());
+  // Staff "view as client": a staff session plus x-portal-view-as answers as
+  // that client, for reads only. Any write in view-as mode is refused here,
+  // so no route can act on a client's account from a preview.
+  if (viewAs && (!['GET', 'HEAD'].includes(req.method) || !staff)) return null;
 
   // Not the owner: maybe a teammate (assistant, partner) of one client.
   let member: PortalCaller['member'] = null;
@@ -84,7 +85,7 @@ export async function resolveCaller(
     displayName: member ? `${member.name} (${member.role})` : name || owned.business_name,
     crmLeadId: owned.crm_lead_id ?? null,
     email: userData.user.email ?? '',
-    isStaff: viewAs ? false : await isStaff(db, userData.user),
+    isStaff: viewAs ? false : staff,
     member,
   };
 }

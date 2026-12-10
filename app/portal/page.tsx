@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePortal } from '@/lib/portal-data';
 import { PageHeader, EmptyState } from '@/components/portal/Shared';
-import DeliveredList from '@/components/portal/DeliveredList';
+import DeliveredList, { useDelivered } from '@/components/portal/DeliveredList';
 import StudioDayCard from '@/components/portal/StudioDayCard';
 import { loadScriptIndex } from '@/lib/portal/browser';
 import { isWaitingOnClient } from '@/lib/portal/scripts';
@@ -81,6 +81,7 @@ export default function PortalDashboard() {
   const { loading, error, client, assets, actionItems, intakeItems, answers, viewerEmail, isStaff, accessToken } =
     usePortal();
   const waiting = useWaitingOnClient(accessToken);
+  const delivered = useDelivered(accessToken);
 
   if (loading) {
     return <p className="portal-label !text-[12px] text-p-ink/70">Loading your portal</p>;
@@ -213,7 +214,7 @@ export default function PortalDashboard() {
       <section className="mt-12">
         <span className="portal-label block text-p-brandink">Delivered</span>
         <div className="mt-4">
-          <DeliveredList limit={8} />
+          <DeliveredList limit={8} preloaded={delivered} />
         </div>
       </section>
     </div>

@@ -13,18 +13,27 @@ const KIND: Record<DeliveredItem['kind'], string> = {
   phase: 'Build',
 };
 
-/** What PodLab has shipped for this client, newest first. `limit` trims it for the dashboard. */
-export default function DeliveredList({ limit }: { limit?: number }) {
-  const { accessToken, client } = usePortal();
+/** Loads the delivered list as soon as there is a token. Pass null to skip. */
+export function useDelivered(token: string | null): DeliveredItem[] | null {
   const [items, setItems] = useState<DeliveredItem[] | null>(null);
-
   useEffect(() => {
-    if (!accessToken || !client) return;
-    fetch('/api/portal/delivered', { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' })
+    if (!token) return;
+    fetch('/api/portal/delivered', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { items: [] }))
       .then((j) => setItems((j.items as DeliveredItem[]) ?? []))
       .catch(() => setItems([]));
-  }, [accessToken, client]);
+  }, [token]);
+  return items;
+}
+
+/**
+ * What PodLab has shipped for this client, newest first. `limit` trims it for the
+ * dashboard. `preloaded` lets a page start the request before this mounts.
+ */
+export default function DeliveredList({ limit, preloaded }: { limit?: number; preloaded?: DeliveredItem[] | null }) {
+  const { accessToken, client } = usePortal();
+  const own = useDelivered(preloaded === undefined && client ? accessToken : null);
+  const items = preloaded === undefined ? own : preloaded;
 
   if (items === null) return <p className="portal-label !text-[12px] text-p-ink/65">Loading</p>;
   if (items.length === 0) {
