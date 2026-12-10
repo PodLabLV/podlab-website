@@ -8,7 +8,6 @@ import { getSupabaseBrowser } from '@/lib/supabase-browser';
 import { PortalProvider, usePortal } from '@/lib/portal-data';
 import TipTop from '@/components/portal/tiptop/TipTop';
 import SidebarNav from '@/components/portal/SidebarNav';
-import { PotatoBadge, PotatoSmoke } from '@/components/portal/HotPotato';
 import { usePortalTheme, logoFor } from '@/components/portal/theme';
 import { exitViewAs, installViewAs, viewAsClientId } from '@/lib/portal/view-as';
 
@@ -151,7 +150,6 @@ function PortalShell({ children }: { children: React.ReactNode }) {
             <Image src={logoFor(theme)} alt="PodLab Portal" width={720} height={229} unoptimized className="h-auto w-[136px]" />
           </Link>
           <div className="flex items-center gap-2">
-          {!isStaff && <PotatoBadge onOpen={() => setSidebarOpen(true)} />}
           <button
             onClick={() => setSidebarOpen(true)}
             aria-label="Open portal menu"
@@ -184,7 +182,6 @@ function PortalShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 lg:px-12 lg:py-12">{children}</div>
       </main>
 
-      {!isStaff && <PotatoSmoke />}
       {/* TipTop acts for the client; never in a staff preview. */}
       {!viewAs && <TipTop />}
     </div>
