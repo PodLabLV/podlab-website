@@ -229,3 +229,44 @@ export function unsentClientNotes<T extends { author_kind: string; status: strin
       (!Number.isFinite(since) || Date.parse(n.created_at) > since),
   );
 }
+
+// ── packs ───────────────────────────────────────────────────────────────
+
+/**
+ * Scripts written for the same shoot, reviewed together on one page. Grouped by
+ * shoot date; scripts without one fall back to the day they were written, since
+ * a pack is always published in one go.
+ */
+export interface ScriptPack<T extends PortalScript = PortalScript> {
+  /** URL-safe: "shoot-2026-12-11" or "written-2026-10-20". */
+  key: string;
+  shootDate: string | null;
+  /** The day (YYYY-MM-DD) the fallback grouping used. */
+  day: string;
+  scripts: T[];
+}
+
+const KIND_RANK: Record<string, number> = { vsl: 0, short: 1, hook: 2, faq: 3 };
+
+/** Shoot order: the main video, the short cut, hooks, then FAQ 1, 2, 3, then the rest. */
+function shootOrder(a: PortalScript, b: PortalScript): number {
+  const rank = (s: PortalScript) => KIND_RANK[(s.kind || '').toLowerCase()] ?? 4;
+  const num = (s: PortalScript) => Number(/^\s*FAQ\s*(\d+)/i.exec(s.title)?.[1] ?? 99);
+  return rank(a) - rank(b) || num(a) - num(b) || a.sort_order - b.sort_order || a.title.localeCompare(b.title);
+}
+
+export function groupScripts<T extends PortalScript>(scripts: T[]): ScriptPack<T>[] {
+  const packs = new Map<string, ScriptPack<T>>();
+  for (const s of scripts) {
+    const shootDate = s.shoot_date ? s.shoot_date.slice(0, 10) : null;
+    const day = shootDate ?? (s.created_at || '').slice(0, 10);
+    const key = `${shootDate ? 'shoot' : 'written'}-${day}`;
+    const pack = packs.get(key) ?? { key, shootDate, day, scripts: [] };
+    pack.scripts.push(s);
+    packs.set(key, pack);
+  }
+  const out = [...packs.values()];
+  for (const p of out) p.scripts.sort(shootOrder);
+  // Newest first: the next shoot is what a client came for.
+  return out.sort((a, b) => b.day.localeCompare(a.day));
+}

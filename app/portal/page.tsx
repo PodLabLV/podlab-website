@@ -7,7 +7,7 @@ import { PageHeader, EmptyState } from '@/components/portal/Shared';
 import DeliveredList, { useDelivered } from '@/components/portal/DeliveredList';
 import StudioDayCard from '@/components/portal/StudioDayCard';
 import { loadScriptIndex } from '@/lib/portal/browser';
-import { isWaitingOnClient } from '@/lib/portal/scripts';
+import { groupScripts, isWaitingOnClient } from '@/lib/portal/scripts';
 import type { ProductionPayload } from '@/lib/production';
 import { brandGaps, type BrandPayload } from '@/lib/portal/brand';
 
@@ -36,12 +36,20 @@ function useWaitingOnClient(token: string | null): NextStep[] {
     const headers = { Authorization: `Bearer ${token}` };
     // All three at once: each is a second or two, and they don't depend on each other.
     const scripts = loadScriptIndex()
-      .then(({ scripts }): NextStep[] =>
-        scripts
-          .filter((x) => !x.held_for && isWaitingOnClient(x.status))
-          .slice(0, 2)
-          .map((sc) => ({ href: `/portal/scripts/${sc.id}`, kicker: 'Waiting on your approval', title: sc.title, detail: 'Read it, leave notes, or approve it so we can shoot.' })),
-      )
+      .then(({ scripts }): NextStep[] => {
+        const mine = scripts.filter((x) => !x.held_for && isWaitingOnClient(x.status));
+        if (!mine.length) return [];
+        // One line for the lot: they're read together, a shoot at a time.
+        const packs = groupScripts(mine);
+        return [
+          {
+            href: packs.length === 1 ? `/portal/scripts/pack/${packs[0].key}` : '/portal/scripts',
+            kicker: 'Waiting on your approval',
+            title: mine.length === 1 ? mine[0].title : `${mine.length} scripts are ready to read`,
+            detail: 'Read them on one page, leave notes on any line, and approve them so we can shoot.',
+          },
+        ];
+      })
       .catch((): NextStep[] => []); // Scripts not live yet.
     const cuts = fetch('/api/portal/production', { headers, cache: 'no-store' })
       .then(async (res): Promise<NextStep[]> => {
