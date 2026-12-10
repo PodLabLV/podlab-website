@@ -93,10 +93,10 @@ export default function ScriptPackPage() {
       />
 
       {/* Jump list: where you are in the pack, and what's still yours. */}
-      <ol className="-mt-2 mb-12 divide-y divide-p-line border-y border-p-line">
+      <ol className="-mt-4 mb-10 divide-y divide-p-line border-y border-p-line">
         {pack.scripts.map((s, i) => (
           <li key={s.id}>
-            <a href={`#script-${s.id}`} className="group flex items-center gap-4 py-3 transition hover:bg-p-ink/[0.02]">
+            <a href={`#script-${s.id}`} className="group flex items-center gap-4 py-2.5 transition hover:bg-p-ink/[0.02]">
               <span className="portal-label w-6 shrink-0 !text-[12px] text-p-ink/65">{String(i + 1).padStart(2, '0')}</span>
               <span className="min-w-0 flex-1 text-base font-medium text-p-ink transition group-hover:text-p-brandink">{s.title}</span>
               <span className={`portal-label shrink-0 !text-[11px] ${isWaitingOnClient(s.status) && !s.held_for ? 'text-p-warn' : 'text-p-ink/65'}`}>
@@ -107,7 +107,7 @@ export default function ScriptPackPage() {
         ))}
       </ol>
 
-      <div className="space-y-20">
+      <div className="space-y-12">
         {pack.scripts.map((s) => (
           <section key={s.id}>
             <ScriptReview scriptId={s.id} embedded refreshKey={refreshKey} onChanged={reload} />
@@ -115,7 +115,7 @@ export default function ScriptPackPage() {
         ))}
       </div>
 
-      <div className="mt-20 border border-p-line bg-p-card p-6">
+      <div className="mt-12 border border-p-line bg-p-card p-6">
         <span className="portal-label block text-p-brandink">All of them</span>
         {err && (
           <p role="alert" className="mt-4 border-l-2 border-red-500 bg-red-500/5 px-4 py-3 text-base text-red-300">
