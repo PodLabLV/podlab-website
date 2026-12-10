@@ -271,39 +271,20 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     const db = getSupabaseBrowser();
 
     async function load() {
-      const { data: clientRows, error: clientErr } = await db
-        .from('portal_clients')
-        .select('*')
-        .limit(1);
-
+      // The session is read from local storage, so the token is known right away.
+      // Hand it out first: the sidebar and each page start their own requests
+      // with it while the rows below are still loading.
+      const { data: { session: s } } = await db.auth.getSession();
       if (cancelled) return;
+      const token = s?.access_token ?? null;
+      setData((prev) => (prev.accessToken === token ? prev : { ...prev, accessToken: token }));
 
-      if (clientErr) {
-        setData({ ...EMPTY, loading: false, error: clientErr.message });
-        return;
-      }
-
-      const client = (clientRows?.[0] as PortalClient) ?? null;
-
-      // Signed in, but nobody has set this account up yet. Pages render an
-      // explanatory empty state rather than a wall of zeroes.
-      if (!client) {
-        const { data: { session: s } } = await db.auth.getSession();
-        if (cancelled) return;
-        const viewer = s?.user?.email ?? null;
-        setData({
-          ...EMPTY,
-          loading: false,
-          viewerEmail: viewer,
-          accessToken: s?.access_token ?? null,
-          isStaff: await checkStaff(s?.access_token),
-        });
-        return;
-      }
-
-      const [assets, projects, invoices, activity, metrics, comments, actions, session,
-             intake, intakeAnswers, phases, products, elementRows] =
+      // Everything in one round. Row-level security scopes every table to the
+      // signed-in client, so the child tables don't need the client row first.
+      const [clientRes, assets, projects, invoices, activity, metrics, comments, actions,
+             intake, intakeAnswers, phases, products, elementRows, staff] =
         await Promise.all([
+          db.from('portal_clients').select('*').limit(1),
           db.from('portal_assets').select('*').order('sort_order'),
           db.from('portal_projects').select('*').order('sort_order'),
           db.from('portal_invoices').select('*').order('sort_order'),
@@ -311,13 +292,36 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           db.from('portal_report_metrics').select('*').order('sort_order'),
           db.from('portal_comments').select('*').order('created_at', { ascending: false }),
           db.from('portal_action_items').select('*').order('sort_order'),
-          db.auth.getSession(),
           db.from('portal_intake_items').select('*').order('sort_order'),
           db.from('portal_intake_answers').select('item_id, value'),
           db.from('portal_delivery_phases').select('*').order('sort_order'),
           db.from('portal_client_products').select('product, purchased_on'),
           db.from('portal_client_elements').select('element, score, answer, delivered_at, state_override'),
+          checkStaff(token),
         ]);
+
+      if (cancelled) return;
+
+      if (clientRes.error) {
+        setData({ ...EMPTY, loading: false, error: clientRes.error.message });
+        return;
+      }
+
+      const client = (clientRes.data?.[0] as PortalClient) ?? null;
+      const session = { data: { session: s } };
+
+      // Signed in, but nobody has set this account up yet. Pages render an
+      // explanatory empty state rather than a wall of zeroes.
+      if (!client) {
+        setData({
+          ...EMPTY,
+          loading: false,
+          viewerEmail: s?.user?.email ?? null,
+          accessToken: token,
+          isStaff: staff,
+        });
+        return;
+      }
 
       if (cancelled) return;
 
@@ -345,7 +349,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         // Staff is asserted by the server on every write; this only decides
         // whether the edit controls render.
         viewerEmail: session.data.session?.user?.email ?? null,
-        isStaff: await checkStaff(session.data.session?.access_token),
+        isStaff: staff,
         setActionItem,
         addComment,
         setAnswer,

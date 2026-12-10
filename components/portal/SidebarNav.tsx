@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePortal } from '@/lib/portal-data';
 import type { NavPayload } from '@/app/api/portal/nav/route';
-import { PotatoTray } from '@/components/portal/HotPotato';
 import { viewAsClientId } from '@/lib/portal/view-as';
 
 type ShowKey = keyof NavPayload['show'];
@@ -70,17 +69,18 @@ const Chevron = ({ open }: { open: boolean }) => (
 );
 
 function useNav(): { nav: NavPayload | null; reload: () => void } {
-  const { accessToken, client } = usePortal();
+  const { accessToken } = usePortal();
   const pathname = usePathname();
   const [nav, setNav] = useState<NavPayload | null>(null);
 
+  // Starts as soon as there is a token, alongside the page's own data, not after it.
   const reload = useCallback(() => {
-    if (!accessToken || !client) return;
+    if (!accessToken) return;
     fetch('/api/portal/nav', { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: NavPayload | null) => j && setNav(j))
       .catch(() => {});
-  }, [accessToken, client]);
+  }, [accessToken]);
 
   // Page changes are when things get done (approved, uploaded, submitted).
   useEffect(reload, [reload, pathname]);
@@ -137,7 +137,6 @@ export default function SidebarNav({ isStaff, onNavigate }: { isStaff: boolean; 
 
   return (
     <>
-      {client && !isStaff && <PotatoTray onNavigate={onNavigate} />}
 
       <nav aria-label="Portal" className="flex-1 overflow-y-auto py-4">
         {/* Whose portal this is. In a staff preview it says so, so you always know whose account you're on. */}

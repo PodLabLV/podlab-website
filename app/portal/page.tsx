@@ -28,63 +28,59 @@ const Arrow = () => (
  * What is waiting on the client elsewhere in the portal: scripts to approve,
  * cuts to watch, and gaps in their brand kit. Both are best-effort; a module that isn't live yet adds nothing.
  */
-function useWaitingOnClient(clientId: string | undefined, token: string | null): NextStep[] {
+function useWaitingOnClient(token: string | null): NextStep[] {
   const [steps, setSteps] = useState<NextStep[]>([]);
   useEffect(() => {
-    if (!clientId || !token) return;
+    if (!token) return;
     let cancelled = false;
-    (async () => {
-      const found: NextStep[] = [];
-      try {
-        const { scripts } = await loadScriptIndex();
-        for (const sc of scripts.filter((x) => !x.held_for && isWaitingOnClient(x.status)).slice(0, 2)) {
-          found.push({ href: `/portal/scripts/${sc.id}`, kicker: 'Waiting on your approval', title: sc.title, detail: 'Read it, leave notes, or approve it so we can shoot.' });
-        }
-      } catch {
-        // Scripts not live yet.
-      }
-      try {
-        const res = await fetch('/api/portal/production', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-        if (res.ok) {
-          const data = (await res.json()) as ProductionPayload;
-          const ready = data.boards.flatMap((b) => b.cards).filter((c) => c.videoUrl && !c.done);
-          if (ready.length) {
-            found.push({
-              href: '/portal/production',
-              kicker: 'Ready to watch',
-              title: ready.length === 1 ? ready[0].title : `${ready.length} cuts are ready to watch`,
-              detail: 'Pause on any moment to leave a timestamped note for the editor.',
-            });
-          }
-        }
-      } catch {
-        // Production not linked yet.
-      }
-      try {
-        const res = await fetch('/api/portal/brand', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-        if (res.ok) {
-          const { brand } = (await res.json()) as { brand: BrandPayload };
-          const gaps = brand.ready ? brandGaps(brand) : [];
-          if (gaps.length) {
-            found.push({ href: '/portal/brand', kicker: 'Your brand', title: gaps[0], detail: 'Your editors need your logo, colors and fonts to brand your videos.' });
-          }
-        }
-      } catch {
-        // Brand page not live yet.
-      }
-      if (!cancelled) setSteps(found);
-    })();
+    const headers = { Authorization: `Bearer ${token}` };
+    // All three at once: each is a second or two, and they don't depend on each other.
+    const scripts = loadScriptIndex()
+      .then(({ scripts }): NextStep[] =>
+        scripts
+          .filter((x) => !x.held_for && isWaitingOnClient(x.status))
+          .slice(0, 2)
+          .map((sc) => ({ href: `/portal/scripts/${sc.id}`, kicker: 'Waiting on your approval', title: sc.title, detail: 'Read it, leave notes, or approve it so we can shoot.' })),
+      )
+      .catch((): NextStep[] => []); // Scripts not live yet.
+    const cuts = fetch('/api/portal/production', { headers, cache: 'no-store' })
+      .then(async (res): Promise<NextStep[]> => {
+        if (!res.ok) return [];
+        const data = (await res.json()) as ProductionPayload;
+        const ready = data.boards.flatMap((b) => b.cards).filter((c) => c.videoUrl && !c.done);
+        if (!ready.length) return [];
+        return [
+          {
+            href: '/portal/production',
+            kicker: 'Ready to watch',
+            title: ready.length === 1 ? ready[0].title : `${ready.length} cuts are ready to watch`,
+            detail: 'Pause on any moment to leave a timestamped note for the editor.',
+          },
+        ];
+      })
+      .catch((): NextStep[] => []); // Production not linked yet.
+    const brand = fetch('/api/portal/brand', { headers, cache: 'no-store' })
+      .then(async (res): Promise<NextStep[]> => {
+        if (!res.ok) return [];
+        const { brand } = (await res.json()) as { brand: BrandPayload };
+        const gaps = brand.ready ? brandGaps(brand) : [];
+        return gaps.length ? [{ href: '/portal/brand', kicker: 'Your brand', title: gaps[0], detail: 'Your editors need your logo, colors and fonts to brand your videos.' }] : [];
+      })
+      .catch((): NextStep[] => []); // Brand page not live yet.
+    Promise.all([scripts, cuts, brand]).then((found) => {
+      if (!cancelled) setSteps(found.flat());
+    });
     return () => {
       cancelled = true;
     };
-  }, [clientId, token]);
+  }, [token]);
   return steps;
 }
 
 export default function PortalDashboard() {
   const { loading, error, client, assets, actionItems, intakeItems, answers, viewerEmail, isStaff, accessToken } =
     usePortal();
-  const waiting = useWaitingOnClient(client?.id, accessToken);
+  const waiting = useWaitingOnClient(accessToken);
 
   if (loading) {
     return <p className="portal-label !text-[12px] text-p-ink/70">Loading your portal</p>;
