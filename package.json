@@ -20,7 +20,8 @@
     "test:beaker": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/beaker-share.test.ts",
     "test:nudge": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/referral-nudge.test.ts",
     "test:studioday": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/portal-studio-day.test.ts",
-    "test:docsec": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs scripts/doc-edit-security.test.ts"
+    "test:docsec": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs scripts/doc-edit-security.test.ts",
+    "test:vsldeadline": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/portal-vsl-deadline.test.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.136",
