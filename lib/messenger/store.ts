@@ -106,9 +106,14 @@ async function loadPeople(db: SupabaseClient, clientId: string, ids: string[]): 
   return out;
 }
 
+/**
+ * A batch mixes new people (no created_at) with existing ones (with it), and a
+ * bulk upsert sends the union of keys: without defaultToNull: false the new
+ * rows would get created_at = null instead of the column default.
+ */
 async function writePeople(db: SupabaseClient, rows: PersonRow[]): Promise<void> {
   for (const part of chunks(rows)) {
-    const { error } = await db.from('messenger_people').upsert(part.map((r) => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'id' });
+    const { error } = await db.from('messenger_people').upsert(part.map((r) => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'id', defaultToNull: false });
     fail('people write', error);
   }
 }

@@ -22,7 +22,7 @@
     "test:studioday": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/portal-studio-day.test.ts",
     "test:docsec": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs scripts/doc-edit-security.test.ts",
     "test:messenger": "node --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/messenger.test.ts",
-    "test:messenger-db": "MESSENGER_DB_TEST=1 node --env-file=.env.local --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/messenger-db.test.ts"
+    "test:messenger-db": "MESSENGER_DB_TEST=1 node --env-file-if-exists=.env.local --experimental-strip-types --no-warnings --import ./scripts/alias.mjs --test scripts/messenger-db.test.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.136",

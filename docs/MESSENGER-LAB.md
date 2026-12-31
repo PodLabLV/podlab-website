@@ -16,7 +16,7 @@ not ours to change.
 
 | Phase | What | State |
 |---|---|---|
-| 1. The list | Google, .vcf and CSV/LinkedIn upload, merge, suggestions with reasons, filters, sorting in batches | **Built on `feat/messenger-lab-phase1`**, not deployed |
+| 1. The list | Google, .vcf and CSV/LinkedIn upload, merge, suggestions with reasons, filters, sorting in batches | **PR #92**, migration applied, DB test 5/5, not deployed |
 | 2. First sends | Templates, checks, approval, suppression, message log, one-tap text/call, Gmail send | Not started |
 | 3. More sources | Facebook/Instagram/LinkedIn files, Microsoft, one-tap social | Not started (LinkedIn CSV already works) |
 | 4. Replies + automation | IG/FB replies in window, opted-in business texting, trusted templates, reports | Not started |
@@ -74,9 +74,17 @@ access, read-only, and each view is written to `messenger_audit`.
 ## To go live
 
 1. **Apply the migration** (Supabase project `tncipuxobcbkwkmpcevt`). It is
-   additive: new `messenger_*` tables only.
-2. **Run the database test**: `npm run test:messenger-db`. It creates two
-   throwaway clients, fake contacts only, and deletes them.
+   additive: new `messenger_*` tables only. **Applied Dec 31 2026.**
+2. **Run the database test.** It creates two throwaway clients with fake
+   contacts and deletes them. Keys come from Keychain (the legacy JWTs in old
+   `.env.local` files were disabled Nov 13 2026):
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=https://tncipuxobcbkwkmpcevt.supabase.co \
+   SUPABASE_SERVICE_ROLE_KEY=$(security find-generic-password -s supabase-key -w) \
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=$(security find-generic-password -s supabase-anon-key -w) \
+   npm run test:messenger-db
+   ```
+   **Done Dec 31 2026:** migration applied, 5/5 pass, nothing left behind.
 3. **Env on Vercel (podlab-site):**
    - `MESSENGER_TOKEN_KEY`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
    - `GOOGLE_MESSENGER_CLIENT_ID`, `GOOGLE_MESSENGER_CLIENT_SECRET` (below)
