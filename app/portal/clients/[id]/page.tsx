@@ -8,6 +8,7 @@ import { PageHeader, EmptyState } from '@/components/portal/Shared';
 import { ELEMENTS, FOUNDATION, PRODUCTS, chainStatus, type ElementRow, type ElementState, type LayerKey } from '@/lib/growth-chain';
 import SharedCards from '@/components/portal/SharedCards';
 import TeamAccess from '@/components/portal/TeamAccess';
+import MessengerStaffSwitch from '@/components/portal/messenger/StaffSwitch';
 import type { StaffClientDetail } from '@/app/api/portal/admin/client/route';
 
 function Check() {
@@ -488,6 +489,10 @@ export default function StaffClientPage() {
 
       <Section title="Team access" hint="An assistant or partner gets their own login to this portal. Their notes and approvals go out under their own name, tagged with their role. Remove them any time.">
         {accessToken && <TeamAccess clientId={d.client.id} accessToken={accessToken} />}
+      </Section>
+
+      <Section title="Messenger Lab" hint="Lets this client build one list of everyone they know from Google, their phone and spreadsheets. Switching it on does not let staff see the list; only the client can share it.">
+        {accessToken && <MessengerStaffSwitch clientId={d.client.id} accessToken={accessToken} />}
       </Section>
     </div>
   );

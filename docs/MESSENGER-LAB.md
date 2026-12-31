@@ -1,0 +1,114 @@
+# Messenger Lab
+
+A portal client connects the places they know people, gets one clean list of
+everyone, sorts it, and (from phase 2) sends approved messages from the portal.
+Replies, referrals and bookings land in the CRM.
+
+**Where it lives:** the client portal (podlablv.com/portal/messenger). The
+portal is the app for everyone outside PodLab, and the CRM is the team's app.
+Both use the same Supabase project. Decided Dec 31 2026.
+
+**Source:** [MESSENGER-LAB-HANDOFF.md](MESSENGER-LAB-HANDOFF.md) (framework and lessons from
+the one-Mac prototype). Its section 8 rules and Jaxon's section 11 questions are
+not ours to change.
+
+## Status
+
+| Phase | What | State |
+|---|---|---|
+| 1. The list | Google, .vcf and CSV/LinkedIn upload, merge, suggestions with reasons, filters, sorting in batches | **Built on `feat/messenger-lab-phase1`**, not deployed |
+| 2. First sends | Templates, checks, approval, suppression, message log, one-tap text/call, Gmail send | Not started |
+| 3. More sources | Facebook/Instagram/LinkedIn files, Microsoft, one-tap social | Not started (LinkedIn CSV already works) |
+| 4. Replies + automation | IG/FB replies in window, opted-in business texting, trusted templates, reports | Not started |
+
+## Phase 1: how it works
+
+```
+browser reads file ─▶ column matching (CSV) ─▶ batches of 1,000 ─▶ /api/portal/messenger/imports
+Google consent ─▶ /google/callback ─▶ encrypted refresh token ─▶ People API sync (daily cron)
+                                    │
+                    lib/messenger/store.applyContacts
+                    clean again ─▶ planMerge ─▶ people / identifiers / source_records
+                                    │
+                    suggestGroup + fitScore (rules, always with a reason)
+```
+
+**Files**
+
+| Path | What |
+|---|---|
+| `supabase/migrations/20261231_messenger_lab.sql` | 9 tables, RLS on, no client policies, composite `(client_id, id)` foreign keys |
+| `lib/messenger/normalize.ts` | One contact shape; E.164 phones, lowercase emails, Facebook mojibake fix |
+| `lib/messenger/csv.ts` / `vcf.ts` | Spreadsheet (Google, Outlook, LinkedIn exports auto-matched) and vCard parsing |
+| `lib/messenger/merge.ts` | Who is the same person (pure) |
+| `lib/messenger/suggest.ts` | Group + reason, fit + reason (pure) |
+| `lib/messenger/store.ts` | Database side: apply, rescore, rebuild, delete an import, merge, list |
+| `lib/messenger/google.ts` | OAuth + People API sync |
+| `lib/messenger/access.ts` / `secrets.ts` | Who may open a list; AES-256-GCM tokens, signed OAuth state |
+| `app/api/portal/messenger/*` | Routes (see each file's header) |
+| `app/api/cron/messenger-sync` | Daily Google sync, 11:20 UTC |
+| `app/portal/messenger/*` | Sources, Sort, Everyone |
+| `components/portal/messenger/StaffSwitch.tsx` | Staff turn it on per client (client Manage page) |
+
+**Merge rules.** Same phone or email merges, unless both first names exist and
+plainly differ (a shared front-desk or family line): that becomes a suggestion.
+Name-only matches are always suggestions. The same contact from the same source
+again is skipped (`unique (client_id, source, external_key)`), which is why
+importing a file twice adds nobody. Hand edits are never overwritten by a sync.
+
+**Groups.** Do not contact, Needs a look (nothing to reach them by, or a name
+that would make a bad greeting: a business, handle, initials, all caps), Warm
+(flags, "I know them", contact in the last year), Cold (everything else). Fit is
+separate: phone and email, knows you, matches the ideal person (title/company),
+in the area (an area code counts as a hint only).
+
+**Separation.** RLS is on with no policies for `anon`/`authenticated`, so a
+browser can read nothing directly; every route takes `client_id` from the
+token. Composite foreign keys make a cross-customer link impossible in the
+database itself. Staff can view a list only when the client turns on staff
+access, read-only, and each view is written to `messenger_audit`.
+
+**No AI in phase 1.** Rules only, so no contact data leaves our database
+(rule 8).
+
+## To go live
+
+1. **Apply the migration** (Supabase project `tncipuxobcbkwkmpcevt`). It is
+   additive: new `messenger_*` tables only.
+2. **Run the database test**: `npm run test:messenger-db`. It creates two
+   throwaway clients, fake contacts only, and deletes them.
+3. **Env on Vercel (podlab-site):**
+   - `MESSENGER_TOKEN_KEY`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
+   - `GOOGLE_MESSENGER_CLIENT_ID`, `GOOGLE_MESSENGER_CLIENT_SECRET` (below)
+   - `CRON_SECRET` already exists.
+   Without the Google vars the Google card says "Coming soon" and uploads still work.
+4. **Google Cloud** (a person has to do this; outside approvals set the pace):
+   - A *separate* project for development. Unverified apps are capped at 100
+     users for the life of the project, and Testing-status sign-ins expire
+     after 7 days.
+   - OAuth consent screen: scopes `openid`, `email`, `contacts.readonly`,
+     `contacts.other.readonly` (sensitive, not restricted: verification, no
+     security assessment). Never add `gmail.readonly`/`gmail.metadata`.
+   - OAuth client (Web): redirect URI `https://podlablv.com/api/portal/messenger/google/callback`.
+   - Verification needs a privacy policy that covers imported contacts and
+     Google's Limited Use rules (no ads, no selling, limited human access).
+5. **Switch it on** for the first test client from their Manage page.
+
+## Open (Jaxon's questions, handoff §11)
+
+| # | Question | What phase 1 does meanwhile |
+|---|---|---|
+| 1 | First test customer | Nobody has it on until staff switch it on |
+| 2 | First goal | Free text; referrals to local business owners is the planning default |
+| 3 | Staff access to a list | Off unless the client turns it on; read-only; every view logged |
+| 4 | Included or paid add-on | Per-client switch, so either works. Decide before phase 2 |
+| 5 | Where referrals flow | Nothing flows yet (phase 2+) |
+
+## Known limits
+
+- Upload batches must arrive in order (the UI does this). Two tabs uploading at
+  once for the same client could create a duplicate person instead of merging.
+- Area-code hints cover Nevada only (`AREA_HINTS` in `suggest.ts`).
+- One-word names ("Mike") never produce name-match suggestions, on purpose.
+- Merges can be undone only by removing the upload that caused them; a per-record
+  "unmerge" button is phase 3 (the data model already supports it).

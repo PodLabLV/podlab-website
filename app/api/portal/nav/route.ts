@@ -12,7 +12,7 @@ export interface NavPayload {
   /** Pages that are finished on the client's side: a check instead of a badge. */
   done: Partial<Record<'intake' | 'brand', boolean>>;
   /** Pages with something in them. Hidden pages are still reachable by URL. */
-  show: Record<'growth' | 'document' | 'intake' | 'delivery' | 'production' | 'deliverables' | 'scripts' | 'actions' | 'reports' | 'invoices' | 'referrals', boolean>;
+  show: Record<'growth' | 'document' | 'intake' | 'delivery' | 'production' | 'deliverables' | 'scripts' | 'actions' | 'reports' | 'invoices' | 'referrals' | 'messenger', boolean>;
 }
 
 /** GET — the sidebar: what to show, what's waiting, and the build level. The client's own data only. */
@@ -23,11 +23,18 @@ export async function GET(req: Request) {
 
   // Only what the menu shows. The Game Plan, Content Plan, Growth Chain, phases,
   // reports and the level card are off the menu, so their reads are skipped.
-  const [o, beaker] = await Promise.all([
+  const [o, beaker, messenger] = await Promise.all([
     buildOverview(db, caller, { skip: ['profile', 'chain', 'phases', 'potatoes', 'plans', 'content'] }),
     beakerEmails(db, caller, Boolean(viewAsId(req)))
       .then((emails) => isBeaker(db, emails))
       .catch(() => null),
+    // Messenger Lab shows only once PodLab switches it on for this client.
+    db
+      .from('messenger_settings')
+      .select('enabled')
+      .eq('client_id', caller.clientId)
+      .maybeSingle()
+      .then((r) => Boolean(r.data?.enabled), () => false),
   ]);
 
   const waitingScripts = o.scripts.items.filter((s) => s.waitingOnYou).length;
@@ -59,6 +66,7 @@ export async function GET(req: Request) {
       reports: false,
       invoices: o.invoices.open.length + o.invoices.paidCount > 0,
       referrals: Boolean(beaker),
+      messenger,
     },
   };
   return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
