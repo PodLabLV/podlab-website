@@ -30,11 +30,27 @@ export interface AccessLink {
   url: string;
 }
 
-function linkFor(kind: AccessKind, tokenHash: string): string {
+function linkFor(kind: AccessKind | 'magiclink', tokenHash: string, next?: string): string {
   const u = new URL('/api/portal/access', SITE_URL);
   u.searchParams.set('token_hash', tokenHash);
   u.searchParams.set('type', kind);
+  if (next) u.searchParams.set('next', next);
   return u.toString();
+}
+
+/**
+ * A one-time sign-in link with no password step, for someone who already has
+ * a login: it lands on /login/continue, one tap signs them in, and they go
+ * straight to `next` (a /portal/ path, checked again by /api/portal/access).
+ * Supabase sets how long it lasts (an hour by default) and it works once.
+ */
+export async function createMagicLink(db: SupabaseClient, email: string, next: string): Promise<string | null> {
+  const r = await db.auth.admin.generateLink({ type: 'magiclink', email });
+  if (r.error || !r.data?.properties?.hashed_token) {
+    reportError('[portal] magic link failed', r.error?.message);
+    return null;
+  }
+  return linkFor('magiclink', r.data.properties.hashed_token, next);
 }
 
 /**
@@ -69,7 +85,9 @@ export async function createAccessLink(
 
 // ── email ────────────────────────────────────────────────────────────────
 
-const COPY: Record<AccessKind | 'reset', { subject: string; kicker: string; lead: string; button: string; foot: string }> = {
+type EmailKind = AccessKind | 'reset' | 'setup';
+
+const COPY: Record<EmailKind, { subject: string; kicker: string; lead: string; button: string; foot: string }> = {
   invite: {
     subject: 'Your PodLab Portal is ready',
     kicker: 'Welcome',
@@ -91,14 +109,21 @@ const COPY: Record<AccessKind | 'reset', { subject: string; kicker: string; lead
     button: 'Choose a new password',
     foot: 'This link works once and expires in an hour. If you did not ask for this, ignore this email.',
   },
+  setup: {
+    subject: 'Your 2-minute setup link',
+    kicker: 'Messenger Lab',
+    lead: 'Here is your link to set up Messenger Lab. Tap the button, pick your phone, and follow one step at a time. It takes about two minutes and you do not need a password.',
+    button: 'Start my setup',
+    foot: 'This link works once and expires in about an hour. If it stops working, reply to this email and we will send a fresh one.',
+  },
 };
 
 const esc = (v: string) => v.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 
-function emailHtml(kind: AccessKind | 'reset', url: string, firstName?: string | null, teamOf?: string): string {
+function emailHtml(kind: EmailKind, url: string, firstName?: string | null, teamOf?: string): string {
   const c = { ...COPY[kind] };
   // A teammate (assistant, partner) is joining someone else's portal.
-  if (teamOf && kind !== 'reset') {
+  if (teamOf && kind !== 'reset' && kind !== 'setup') {
     c.subject = `You have access to ${esc(teamOf)}'s PodLab Portal`;
     c.lead = `You've been given access to ${esc(teamOf)}'s PodLab Portal: the strategy, the videos in production, the deliverables and the next steps. Notes and approvals you send go out under your own name. Set a password to get in.`;
   }
@@ -118,7 +143,7 @@ function emailHtml(kind: AccessKind | 'reset', url: string, firstName?: string |
 
 /** Send through Resend from info@. Returns false when unconfigured or rejected; callers fall back to showing the link. */
 export async function sendAccessEmail(
-  kind: AccessKind | 'reset',
+  kind: EmailKind,
   to: string,
   url: string,
   firstName?: string | null,
@@ -134,7 +159,7 @@ export async function sendAccessEmail(
         from: 'PodLab <info@podlablv.com>',
         to,
         reply_to: 'info@podlablv.com',
-        subject: teamOf && kind !== 'reset' ? `You have access to ${teamOf}'s PodLab Portal` : COPY[kind].subject,
+        subject: teamOf && kind !== 'reset' && kind !== 'setup' ? `You have access to ${teamOf}'s PodLab Portal` : COPY[kind].subject,
         html: emailHtml(kind, url, firstName, teamOf),
       }),
     });

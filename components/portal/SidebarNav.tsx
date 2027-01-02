@@ -47,6 +47,7 @@ const GROUPS: Group[] = [
       { href: '/portal/brand', label: 'Brand', badge: 'brand', done: 'brand' },
       { href: '/portal/document', label: 'Clarity Document', show: 'document' },
       { href: '/portal/reports', label: 'Reports', show: 'reports' },
+      { href: '/portal/messenger', label: 'Messenger Lab', show: 'messenger' },
     ],
   },
   {
