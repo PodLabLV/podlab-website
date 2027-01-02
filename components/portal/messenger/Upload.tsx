@@ -8,7 +8,9 @@ import { Card } from '@/components/portal/Shared';
 import { Notice, primaryBtn, quietBtn, useMessengerApi } from './ui';
 import { sendContacts } from './send';
 
-const MAX_BYTES = 25 * 1024 * 1024;
+// Files are read on the device and only names, numbers and emails are sent, in
+// batches. iPhone exports carry contact photos, so a normal list can be 40 MB+.
+const MAX_BYTES = 300 * 1024 * 1024;
 
 type Stage =
   | { kind: 'idle' }
@@ -26,7 +28,7 @@ export default function Upload({ onDone, disabled }: { onDone: () => void; disab
 
   async function pick(f: File | undefined) {
     if (!f) return;
-    if (f.size > MAX_BYTES) return setStage({ kind: 'error', message: 'That file is over 25 MB. Split it into smaller files and upload each one.' });
+    if (f.size > MAX_BYTES) return setStage({ kind: 'error', message: 'That file is over 300 MB. Split it into smaller files and upload each one.' });
     const text = await f.text();
     const name = f.name;
     if (/\.vcf$|\.vcard$/i.test(name) || /^BEGIN:VCARD/im.test(text.slice(0, 2000))) {

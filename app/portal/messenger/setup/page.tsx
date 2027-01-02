@@ -34,7 +34,9 @@ interface Home {
   preview: boolean;
 }
 
-const MAX_BYTES = 25 * 1024 * 1024;
+// Files are read on the device and only names, numbers and emails are sent, in
+// batches. iPhone exports carry contact photos, so a normal list can be 40 MB+.
+const MAX_BYTES = 300 * 1024 * 1024;
 
 const bigBtn =
   'flex min-h-[60px] w-full items-center justify-center bg-p-brand px-6 py-4 text-center text-[19px] font-bold text-black transition hover:bg-p-pop disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:min-w-[18rem]';
