@@ -10,6 +10,9 @@ import { csvContacts, parseCsv, planCsv } from '@/lib/messenger/csv';
 import { parseVcf } from '@/lib/messenger/vcf';
 import { emptyIndex, foldContact, personFromContact, planMerge, type Incoming } from '@/lib/messenger/merge';
 import { fitScore, greetingProblem, suggestGroup, type PersonForRules } from '@/lib/messenger/suggest';
+import { hasContactPicker, pickerContacts } from '@/lib/messenger/picker';
+import { approvalBatches, shortReason } from '@/lib/messenger/approve';
+import { safePortalNext, smsHref } from '@/lib/portal-next';
 
 // ── cleaning ────────────────────────────────────────────────────────────────
 
@@ -281,4 +284,84 @@ test('fit is separate from warmth, and area codes are only a hint', () => {
   assert.match(hint.reason, /hint/);
   assert.equal(fitScore(person({}), 'dnc', goal).score, 0);
   assert.match(fitScore(person({}), 'cold', { goal_ask: null, ideal_person: null, area: null }).reason, /Set your goal/);
+});
+
+// ── setup flow: picker, approve, setup link ────────────────────────────────
+
+test('Android picker results become clean contacts; empties are skipped', () => {
+  const r = pickerContacts([
+    { name: ['Jane Doe'], tel: ['(702) 555-0101'], email: ['Jane@Example.com'] },
+    { name: [''], tel: [], email: [] },
+    { name: [], tel: ['702 555 0102'], email: [] },
+    { name: ['Bob'], tel: ['123'], email: ['nope'] },
+    { name: 'not an array' as unknown, tel: [42] as unknown, email: null },
+  ]);
+  assert.equal(r.contacts.length, 3);
+  assert.equal(r.skipped, 2);
+  assert.equal(r.contacts[0].firstName, 'Jane');
+  assert.equal(r.contacts[0].lastName, 'Doe');
+  assert.deepEqual(r.contacts[0].phones, ['+17025550101']);
+  assert.deepEqual(r.contacts[0].emails, ['jane@example.com']);
+  assert.deepEqual(r.contacts[1].phones, ['+17025550102']);
+  assert.equal(r.contacts[2].firstName, 'Bob');
+  assert.deepEqual(r.contacts[2].phones, []);
+});
+
+test('contact picker is detected only when both pieces exist', () => {
+  assert.equal(hasContactPicker({ contacts: {} }, { ContactsManager: function () {} }), true);
+  assert.equal(hasContactPicker({}, { ContactsManager: function () {} }), false);
+  assert.equal(hasContactPicker({ contacts: {} }, {}), false);
+  assert.equal(hasContactPicker(undefined, undefined), false);
+});
+
+test('one-tap approve groups ticked people, max 100 per call', () => {
+  const people = [
+    ...Array.from({ length: 150 }, (_, i) => ({ id: `w${i}`, suggested_group: 'warm' as const })),
+    { id: 'c1', suggested_group: 'cold' as const },
+    { id: 'c2', suggested_group: 'cold' as const },
+  ];
+  const b = approvalBatches(people, new Set(['c2', 'w0']));
+  assert.deepEqual(b.map((x) => [x.group, x.ids.length]), [['warm', 100], ['warm', 49], ['cold', 1]]);
+  assert.ok(!b.flatMap((x) => x.ids).includes('c2'));
+  assert.deepEqual(approvalBatches([], new Set()), []);
+});
+
+test('the reason line prefers why they fit, else why they got their group', () => {
+  assert.equal(shortReason({ fit_reason: 'knows you · in Las Vegas, NV', suggested_reason: 'x' }), 'Knows you · in Las Vegas, NV');
+  assert.equal(shortReason({ fit_reason: 'Set your goal to rank people by fit', suggested_reason: 'You said you know them' }), 'You said you know them');
+  assert.equal(shortReason({ fit_reason: 'Nothing yet ties them to your goal', suggested_reason: 'In your contacts, with no sign of recent contact' }), 'In your contacts, with no sign of recent contact');
+});
+
+test('setup links only send people to same-site /portal/ pages', () => {
+  assert.equal(safePortalNext('/portal/messenger/setup'), '/portal/messenger/setup');
+  assert.equal(safePortalNext('/portal/messenger/setup?x=1'), '/portal/messenger/setup?x=1');
+  for (const bad of [
+    'https://evil.com/portal/',
+    '//evil.com/portal/',
+    '/\\evil.com',
+    '\\\\evil.com',
+    'javascript:alert(1)',
+    '/portal/../login',
+    '/portal',
+    '/login',
+    '/portal/%0a',
+    '/portal/\nx',
+    ' /portal/x',
+    '',
+    null,
+    42,
+    `/portal/${'a'.repeat(300)}`,
+  ]) {
+    const got = safePortalNext(bad);
+    assert.ok(got === null || got.startsWith('/portal/'), `unsafe: ${String(bad)} → ${got}`);
+    assert.ok(got === null || !/^\/\//.test(got));
+  }
+  assert.equal(safePortalNext('/portal/../login'), null);
+  assert.equal(safePortalNext('//evil.com/portal/'), null);
+  assert.equal(safePortalNext('/portal'), null);
+});
+
+test('sms links prefill the message for iPhone and Android', () => {
+  assert.equal(smsHref('+1 (702) 555-0101', 'Hi Jane, tap: https://x.y/a?b=1&c=2'), 'sms:+17025550101?&body=Hi%20Jane%2C%20tap%3A%20https%3A%2F%2Fx.y%2Fa%3Fb%3D1%26c%3D2');
+  assert.equal(smsHref(null, 'Hi'), 'sms:?&body=Hi');
 });
