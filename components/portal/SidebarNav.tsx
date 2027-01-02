@@ -30,6 +30,8 @@ interface Group {
 // by 1 with nothing unlocked for anyone, and Delivery phases sat at 0 while
 // cuts were already in review. Those pages still exist at their URLs; they are
 // just off the menu. Add one back only when a client asks for it.
+// 2027-01-01: Content Plan and Reports are back, for CreativeLab clients only
+// (a 'creativelab' row in portal_client_products). Everyone else still never sees them.
 const GROUPS: Group[] = [
   {
     key: 'work',
@@ -37,12 +39,14 @@ const GROUPS: Group[] = [
     items: [
       { href: '/portal', label: 'Home' },
       { href: '/portal/production', label: 'Your Videos', show: 'production', badge: 'production' },
+      { href: '/portal/content', label: 'Content Plan', show: 'content' },
       { href: '/portal/scripts', label: 'Scripts', show: 'scripts', badge: 'scripts' },
       { href: '/portal/deliverables', label: 'Files to Review', show: 'deliverables', badge: 'deliverables' },
       { href: '/portal/intake', label: 'Intake', show: 'intake', badge: 'intake', done: 'intake' },
       { href: '/portal/actions', label: 'Action Items', show: 'actions', badge: 'actions' },
       { href: '/portal/brand', label: 'Brand', badge: 'brand', done: 'brand' },
       { href: '/portal/document', label: 'Clarity Document', show: 'document' },
+      { href: '/portal/reports', label: 'Reports', show: 'reports' },
     ],
   },
   {
