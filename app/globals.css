@@ -441,3 +441,8 @@ h1, h2, h3, h4, h5, h6,
   .bkp-reveal, .bkp-meter > span, .bkp-pill, .bkp-ico { transition: none; }
   .bkp-reveal { opacity: 1; transform: none; }
 }
+
+@keyframes messenger-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
