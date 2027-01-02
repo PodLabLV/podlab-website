@@ -491,7 +491,7 @@ export default function StaffClientPage() {
         {accessToken && <TeamAccess clientId={d.client.id} accessToken={accessToken} />}
       </Section>
 
-      <Section title="Messenger Lab" hint="Lets this client build one list of everyone they know from Google, their phone and spreadsheets. Switching it on does not let staff see the list; only the client can share it.">
+      <Section title="Messenger Lab" hint="Lets this client build one list of everyone they know from Google, their phone and spreadsheets. Switch it on, set their goal, then send them the setup link. None of this lets staff see the list; only the client can share it.">
         {accessToken && <MessengerStaffSwitch clientId={d.client.id} accessToken={accessToken} />}
       </Section>
     </div>
