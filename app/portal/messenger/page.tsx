@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePortal } from '@/lib/portal-data';
 import { PageHeader, Card, StatCard, EmptyState } from '@/components/portal/Shared';
 import Upload from '@/components/portal/messenger/Upload';
+import ListControls from '@/components/portal/messenger/ListControls';
 import { MessengerTabs, Notice, SOURCE_LABELS, inputClass, primaryBtn, quietBtn, useMessengerApi } from '@/components/portal/messenger/ui';
 
 interface Home {
@@ -352,7 +353,7 @@ export default function MessengerHome() {
         <p className="portal-label text-p-ink">Your list is private</p>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-p-ink/75">
           Only you and your team can see these people. We never use them for anyone else, never sell or share them, and nothing here goes to an AI model.
-          Removing an upload or disconnecting Google takes its people back out.
+          Removing an upload or disconnecting Google takes its people back out. You can download your list or delete all of it at any time.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
           <span className="text-p-ink">
@@ -365,6 +366,7 @@ export default function MessengerHome() {
           )}
         </div>
         <p className="mt-2 text-xs text-p-ink/55">When it&apos;s on, staff can view your list, never change it, and every visit is recorded.</p>
+        {!ro && <ListControls onDeleted={load} />}
       </Card>
     </>
   );
