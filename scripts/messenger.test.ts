@@ -365,3 +365,20 @@ test('sms links prefill the message for iPhone and Android', () => {
   assert.equal(smsHref('+1 (702) 555-0101', 'Hi Jane, tap: https://x.y/a?b=1&c=2'), 'sms:+17025550101?&body=Hi%20Jane%2C%20tap%3A%20https%3A%2F%2Fx.y%2Fa%3Fb%3D1%26c%3D2');
   assert.equal(smsHref(null, 'Hi'), 'sms:?&body=Hi');
 });
+
+test('list download: quotes, defuses formulas, marks suggested groups', async () => {
+  const { csvCell, peopleCsv } = await import('@/lib/messenger/export-csv');
+  assert.equal(csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
+  assert.equal(csvCell('+1 702'), "'+1 702");
+  assert.equal(csvCell('Smith, Jane'), '"Smith, Jane"');
+  assert.equal(csvCell(null), '');
+  const out = peopleCsv([
+    { display_name: 'Jane Smith', first_name: 'Jane', last_name: 'Smith', company: 'Acme', title: null, city: 'Las Vegas', region: 'NV', phones: ['+17025550101'], emails: ['jane@example.com'], profile_links: [], sources: ['vcf', 'csv'], tags: [], closeness: 'close', suggested_group: 'warm', sort_group: null, last_contact_at: '2026-10-21T00:00:00Z' },
+    { display_name: 'Bob', first_name: 'Bob', last_name: null, company: null, title: null, city: null, region: null, phones: [], emails: [], profile_links: [], sources: ['csv'], tags: ['golf'], closeness: null, suggested_group: 'review', sort_group: 'dnc', last_contact_at: null },
+  ]);
+  const lines = out.replace('﻿', '').trim().split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.ok(lines[0].startsWith('Name,First name'));
+  assert.ok(lines[1].includes("'+17025550101") && lines[1].includes('Warm (suggested)') && lines[1].includes('Close') && lines[1].includes('2026-10-21'));
+  assert.ok(lines[2].includes('Do not contact') && !lines[2].includes('(suggested)'));
+});

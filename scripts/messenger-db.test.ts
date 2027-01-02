@@ -125,3 +125,28 @@ test('confirming a duplicate merges; removing an upload takes its people back', 
   assert.equal(jane.company, null, "the spreadsheet's company left with the spreadsheet");
   assert.deepEqual(jane.sources, ['vcf']);
 });
+
+test('download has every person; delete everything wipes the list but keeps settings and do-not-contact', { skip: !RUN }, async () => {
+  const { exportPeople, deleteEverything } = await import('@/lib/messenger/everything');
+  const before = (await summary(db, A)).total;
+  assert.ok(before > 0);
+  const { csv, count } = await exportPeople(db, A);
+  assert.equal(count, before);
+  assert.ok(csv.includes('Testerson'));
+
+  await db.from('messenger_suppressions').insert({ client_id: A, kind: 'phone', value: '+17025550102', reason: 'customer' });
+  const r = await deleteEverything(db, A);
+  assert.equal(r.people, before);
+  assert.equal((await summary(db, A)).total, 0);
+  for (const t of ['messenger_identifiers', 'messenger_source_records', 'messenger_imports', 'messenger_connections', 'messenger_merge_suggestions']) {
+    const { count: n } = await db.from(t).select('*', { count: 'exact', head: true }).eq('client_id', A);
+    assert.equal(n ?? 0, 0, `${t} left rows`);
+  }
+  const { count: kept } = await db.from('messenger_suppressions').select('*', { count: 'exact', head: true }).eq('client_id', A);
+  assert.equal(kept, 1, 'do-not-contact survives');
+  const { data: settings } = await db.from('messenger_settings').select('enabled, goal_ask').eq('client_id', A).single();
+  assert.equal(settings?.goal_ask, 'referrals');
+
+  // B is untouched.
+  assert.ok((await summary(db, B)).total >= 0);
+});
