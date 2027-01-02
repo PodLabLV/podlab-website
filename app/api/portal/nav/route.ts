@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { admin, resolveCaller, viewAsId } from '@/lib/portal-server';
 import { buildOverview } from '@/lib/tiptop/overview';
 import { beakerEmails, isBeaker } from '@/lib/portal/beaker';
+import { loadCreativeLab } from '@/lib/portal/creativelab-server';
+import { CREATIVELAB_OFF, type CreativeLabState } from '@/lib/portal/creativelab';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +14,9 @@ export interface NavPayload {
   /** Pages that are finished on the client's side: a check instead of a badge. */
   done: Partial<Record<'intake' | 'brand', boolean>>;
   /** Pages with something in them. Hidden pages are still reachable by URL. */
-  show: Record<'growth' | 'document' | 'intake' | 'delivery' | 'production' | 'deliverables' | 'scripts' | 'actions' | 'reports' | 'invoices' | 'referrals', boolean>;
+  show: Record<'growth' | 'document' | 'intake' | 'delivery' | 'production' | 'deliverables' | 'scripts' | 'actions' | 'content' | 'reports' | 'invoices' | 'referrals', boolean>;
+  /** CreativeLab clients get the content plan, reports and their weekly call. */
+  creativelab: CreativeLabState;
 }
 
 /** GET — the sidebar: what to show, what's waiting, and the build level. The client's own data only. */
@@ -23,11 +27,12 @@ export async function GET(req: Request) {
 
   // Only what the menu shows. The Game Plan, Content Plan, Growth Chain, phases,
   // reports and the level card are off the menu, so their reads are skipped.
-  const [o, beaker] = await Promise.all([
+  const [o, beaker, creativelab] = await Promise.all([
     buildOverview(db, caller, { skip: ['profile', 'chain', 'phases', 'potatoes', 'plans', 'content'] }),
     beakerEmails(db, caller, Boolean(viewAsId(req)))
       .then((emails) => isBeaker(db, emails))
       .catch(() => null),
+    loadCreativeLab(db, caller.clientId).catch(() => CREATIVELAB_OFF),
   ]);
 
   const waitingScripts = o.scripts.items.filter((s) => s.waitingOnYou).length;
@@ -56,10 +61,12 @@ export async function GET(req: Request) {
       deliverables: o.deliverables.items.length > 0,
       scripts: o.scripts.items.length > 0,
       actions: o.actionItems.open.length + o.actionItems.done > 0,
-      reports: false,
+      content: creativelab.on,
+      reports: creativelab.on,
       invoices: o.invoices.open.length + o.invoices.paidCount > 0,
       referrals: Boolean(beaker),
     },
+    creativelab,
   };
   return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
 }

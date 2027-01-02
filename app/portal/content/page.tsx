@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePortal } from '@/lib/portal-data';
 import { PageHeader, EmptyState } from '@/components/portal/Shared';
+import { useCreativeLab } from '@/lib/portal/use-creativelab';
 import { FORMAT_LABEL, JOB_LABEL, groupByWeek, jobMix, needsScript, JOBS, type ContentItem, type ContentStatus } from '@/lib/portal/content-plan';
 
 const STATUS_TONE: Record<ContentStatus, string> = {
@@ -69,6 +70,7 @@ function ContentPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const cl = useCreativeLab(staffClient);
 
   const load = useCallback(() => {
     if (!accessToken) return;
@@ -135,16 +137,40 @@ function ContentPageInner() {
           eyebrow="Content Plan"
           title="What goes out,"
           accent="and when."
-          subtitle="Every piece has a date, a format and one job. TipTop plans it with you and writes the scripts; once you've recorded a piece, it goes to your editors."
+          subtitle={
+            cl.on
+              ? 'Your CreativeLab calendar. Jodi-Kay plans each week with you on your weekly call, and every post comes to Files to Review for your approval before it goes out.'
+              : "Every piece has a date, a format and one job. TipTop plans it with you and writes the scripts; once you've recorded a piece, it goes to your editors."
+          }
         />
       </div>
+
+      {cl.on && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {cl.callUrl && (
+            <a href={cl.callUrl} target="_blank" rel="noopener noreferrer" className="portal-label bg-p-brand px-5 py-3 !text-[13px] text-black transition hover:bg-p-pop">
+              Join the weekly call
+            </a>
+          )}
+          <Link href="/portal/deliverables" className="portal-label border border-p-line px-5 py-3 !text-[13px] text-p-ink/85 transition hover:border-p-brandink hover:text-p-brandink">
+            Posts to approve
+          </Link>
+          <Link href="/portal/reports" className="portal-label border border-p-line px-5 py-3 !text-[13px] text-p-ink/85 transition hover:border-p-brandink hover:text-p-brandink">
+            Friday results
+          </Link>
+        </div>
+      )}
 
       {flash && <p className="mb-6 border-l-2 border-p-brandink bg-p-brand/5 px-4 py-3 text-base text-p-ink/90">{flash}</p>}
 
       {live.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-4 border-l-2 border-p-brandink bg-p-brand/5 px-5 py-4">
-          <p className="text-base text-p-ink/90">No content planned yet. TipTop will pick your pillars, set a cadence you can actually keep, and lay out the next 30 days.</p>
-          {!staffClient && (
+          <p className="text-base text-p-ink/90">
+            {cl.on
+              ? 'No content planned yet. Once your Blueprint is in, Jodi-Kay lays out your first weeks and they show up here.'
+              : 'No content planned yet. TipTop will pick your pillars, set a cadence you can actually keep, and lay out the next 30 days.'}
+          </p>
+          {!staffClient && !cl.on && (
             <button onClick={() => askTipTop('Plan my content for the next 30 days.')} className="portal-label bg-p-brand px-5 py-3 !text-[13px] text-black transition hover:bg-p-pop">
               Plan my next 30 days
             </button>
@@ -165,7 +191,7 @@ function ContentPageInner() {
               </div>
             ))}
           </div>
-          {!staffClient && (
+          {!staffClient && !cl.on && (
             <div className="mt-4 flex flex-wrap gap-2">
               <button onClick={() => askTipTop('Plan my next 30 days of content, picking up where my current plan ends.')} className="portal-label border border-p-line px-4 py-2.5 !text-[12px] text-p-ink/85 transition hover:border-p-brandink hover:text-p-brandink">
                 Plan the next 30 days
