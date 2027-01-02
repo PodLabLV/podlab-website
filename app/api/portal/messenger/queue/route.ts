@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * first. The customer never has to finish the list. They work through the top
  * of it, and the top is where the value is.
  *
- * GET ?size=25&skip=<comma-separated ids shown already this session>
+ * GET ?size=25 (10 to 50)&skip=<comma-separated ids shown already this session>
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const m = await resolveMessenger(req, db);
   if ('error' in m) return m.error;
   const p = new URL(req.url).searchParams;
-  const size = Math.min(Math.max(Number(p.get('size')) || 25, 25), 50);
+  const size = Math.min(Math.max(Number(p.get('size')) || 25, 10), 50);
   const skip = (p.get('skip') ?? '').split(',').filter((id) => UUID.test(id)).slice(0, 200);
   let q = db
     .from('messenger_people')

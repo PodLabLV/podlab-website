@@ -119,6 +119,11 @@ export default function SortPage() {
         subtitle="Your best matches, 25 at a time. Check the suggestion, change what's wrong, and stop whenever you like. You never have to finish the list."
       />
       <MessengerTabs here="sort" />
+      <div className="mb-6">
+        <Notice>
+          Short on time? <Link href="/portal/messenger/approve" className="font-semibold underline underline-offset-4">Approve the top 20 in one tap</Link>.
+        </Notice>
+      </div>
       {error && (
         <div className="mb-6">
           <Notice tone="bad">{error}</Notice>
