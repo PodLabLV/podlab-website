@@ -12,6 +12,8 @@ export const dynamic = 'force-dynamic';
  *
  * The state is signed and names the client; a matching nonce rides in an
  * httpOnly cookie, so a callback only counts in the browser that started it.
+ * Body { from: 'setup' } sends them back to the setup screens afterwards
+ * (a fixed choice, never a URL).
  */
 export async function POST(req: Request) {
   const db = admin();
@@ -23,13 +25,10 @@ export async function POST(req: Request) {
   const nonce = newNonce();
   const state = signState({ clientId: m.clientId, nonce, exp: Date.now() + 10 * 60_000 });
   await audit(db, m.clientId, m.actor, 'google_connect_started');
+  const fromSetup = ((await req.json().catch(() => ({}))) as { from?: unknown }).from === 'setup';
   const res = NextResponse.json({ url: authorizeUrl(state) }, { headers: noStore });
-  res.cookies.set('messenger_oauth', nonce, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/api/portal/messenger/google',
-    maxAge: 600,
-  });
+  const cookie = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/api/portal/messenger/google', maxAge: 600 };
+  res.cookies.set('messenger_oauth', nonce, cookie);
+  res.cookies.set('messenger_oauth_back', fromSetup ? 'setup' : '', { ...cookie, maxAge: fromSetup ? 600 : 0 });
   return res;
 }

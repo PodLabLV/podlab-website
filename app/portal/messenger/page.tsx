@@ -42,6 +42,7 @@ export default function MessengerHome() {
   const [blocked, setBlocked] = useState<string | null>(null);
   const [goal, setGoal] = useState({ goal_ask: '', ideal_person: '', area: '' });
   const [saving, setSaving] = useState<string | null>(null);
+  const [editGoal, setEditGoal] = useState(false);
   const [flash, setFlash] = useState<{ tone: 'info' | 'warn' | 'bad'; text: string } | null>(null);
   // Destructive buttons take two clicks: the first arms, the second does it.
   const [armed, setArmed] = useState<string | null>(null);
@@ -77,6 +78,7 @@ export default function MessengerHome() {
     try {
       const r = await api<{ rescored: number }>('', { method: 'PATCH', body: JSON.stringify(goal) });
       setFlash({ tone: 'info', text: r.rescored ? `Saved. ${r.rescored.toLocaleString()} people re-ranked for this goal.` : 'Saved.' });
+      setEditGoal(false);
       await load();
     } catch (e) {
       setFlash({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not save.' });
@@ -168,6 +170,9 @@ export default function MessengerHome() {
   const places = Object.values(s.sources).filter((n) => n > 0).length;
   const ro = home.preview;
   const google = home.connections.find((c) => c.provider === 'google');
+  const g = home.settings;
+  const goalSet = Boolean(g.goal_ask || g.ideal_person || g.area);
+  const goalLine = [g.goal_ask, g.ideal_person && `from ${g.ideal_person}`, g.area && `in ${g.area}`].filter(Boolean).join(' ');
 
   return (
     <>
@@ -196,45 +201,69 @@ export default function MessengerHome() {
         <StatCard label="Sorted" value={s.sorted.toLocaleString()} sub={`${s.unsorted.toLocaleString()} to go, no need to finish`} />
         <StatCard label="Possible duplicates" value={s.suggestions.toLocaleString()} sub="For you to confirm" />
       </div>
-      {s.total > 0 && (
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/portal/messenger/sort" className={primaryBtn}>
-            Sort the best matches
+      <div className="mt-6 flex flex-wrap gap-3">
+        {!ro && (
+          <Link href="/portal/messenger/setup" className={`${primaryBtn} !px-7 !py-4 !text-[15px]`}>
+            {s.total > 0 ? 'Add more in 2 minutes' : 'Set up in 2 minutes'}
           </Link>
-          <Link href="/portal/messenger/people" className={quietBtn}>
-            See everyone
-          </Link>
-        </div>
-      )}
+        )}
+        {s.total > 0 && (
+          <>
+            <Link href="/portal/messenger/approve" className={ro ? primaryBtn : quietBtn}>
+              Approve the top 20
+            </Link>
+            <Link href="/portal/messenger/sort" className={quietBtn}>
+              Sort the best matches
+            </Link>
+            <Link href="/portal/messenger/people" className={quietBtn}>
+              See everyone
+            </Link>
+          </>
+        )}
+      </div>
 
       {/* 1. Goal */}
       <Card className="mt-10 p-6 md:p-8">
         <p className="portal-label text-p-brandink">Step 1</p>
-        <h2 className="mt-2 text-xl font-bold text-p-ink">What are you asking for?</h2>
-        <p className="mt-2 max-w-2xl text-p-ink/75">This ranks your list. Someone who matches the person you describe moves to the top.</p>
-        <div className="mt-6 grid gap-5 md:grid-cols-3">
-          <label>
-            <span className="portal-label block !text-[12px] text-p-ink/70">The ask</span>
-            <input className={`${inputClass} mt-2`} value={goal.goal_ask} disabled={ro} placeholder="Referrals" onChange={(e) => setGoal({ ...goal, goal_ask: e.target.value })} />
-          </label>
-          <label>
-            <span className="portal-label block !text-[12px] text-p-ink/70">The ideal person</span>
-            <input className={`${inputClass} mt-2`} value={goal.ideal_person} disabled={ro} placeholder="Business owners, realtors" onChange={(e) => setGoal({ ...goal, ideal_person: e.target.value })} />
-          </label>
-          <label>
-            <span className="portal-label block !text-[12px] text-p-ink/70">City or area</span>
-            <input className={`${inputClass} mt-2`} value={goal.area} disabled={ro} placeholder="Las Vegas" onChange={(e) => setGoal({ ...goal, area: e.target.value })} />
-          </label>
-        </div>
-        {!ro && (
-          <button type="button" className={`${primaryBtn} mt-6`} disabled={saving === 'goal'} onClick={saveGoal}>
-            {saving === 'goal' ? 'Saving…' : 'Save goal'}
-          </button>
+        {goalSet && !editGoal ? (
+          <p className="mt-3 text-lg text-p-ink">
+            <span className="font-semibold">Your goal:</span> {goalLine}
+            {!ro && (
+              <button type="button" className="ml-3 text-base text-p-ink/70 underline underline-offset-4 hover:text-p-ink" onClick={() => setEditGoal(true)}>
+                Edit
+              </button>
+            )}
+          </p>
+        ) : (
+          <>
+            <h2 className="mt-2 text-xl font-bold text-p-ink">What are you asking for?</h2>
+            <p className="mt-2 max-w-2xl text-p-ink/75">This ranks your list. Someone who matches the person you describe moves to the top.</p>
+            <div className="mt-6 grid gap-5 md:grid-cols-3">
+              <label>
+                <span className="portal-label block !text-[12px] text-p-ink/70">The ask</span>
+                <input className={`${inputClass} mt-2`} value={goal.goal_ask} disabled={ro} placeholder="Referrals" onChange={(e) => setGoal({ ...goal, goal_ask: e.target.value })} />
+              </label>
+              <label>
+                <span className="portal-label block !text-[12px] text-p-ink/70">The ideal person</span>
+                <input className={`${inputClass} mt-2`} value={goal.ideal_person} disabled={ro} placeholder="Business owners, realtors" onChange={(e) => setGoal({ ...goal, ideal_person: e.target.value })} />
+              </label>
+              <label>
+                <span className="portal-label block !text-[12px] text-p-ink/70">City or area</span>
+                <input className={`${inputClass} mt-2`} value={goal.area} disabled={ro} placeholder="Las Vegas" onChange={(e) => setGoal({ ...goal, area: e.target.value })} />
+              </label>
+            </div>
+            {!ro && (
+              <button type="button" className={`${primaryBtn} mt-6`} disabled={saving === 'goal'} onClick={saveGoal}>
+                {saving === 'goal' ? 'Saving…' : 'Save goal'}
+              </button>
+            )}
+          </>
         )}
       </Card>
 
       {/* 2. Sources */}
       <h2 className="mt-12 text-xl font-bold text-p-ink">Step 2: Connect where you know people</h2>
+      <p className="mt-2 max-w-2xl text-p-ink/75">The easiest way is the <Link href="/portal/messenger/setup" className="underline underline-offset-4">2-minute setup</Link>. These are the same options, all on one page.</p>
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         <Card className="p-6">
           <p className="portal-label text-p-ink">Google</p>

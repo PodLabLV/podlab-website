@@ -6,8 +6,8 @@ import { parseVcf } from '@/lib/messenger/vcf';
 import type { Contact, SourceKind } from '@/lib/messenger/normalize';
 import { Card } from '@/components/portal/Shared';
 import { Notice, primaryBtn, quietBtn, useMessengerApi } from './ui';
+import { sendContacts } from './send';
 
-const BATCH = 1000;
 const MAX_BYTES = 25 * 1024 * 1024;
 
 type Stage =
@@ -46,16 +46,9 @@ export default function Upload({ onDone, disabled }: { onDone: () => void; disab
 
   async function send(s: Extract<Stage, { kind: 'ready' }>) {
     try {
-      setStage({ kind: 'sending', done: 0, total: s.contacts.length });
-      const { importId } = await api<{ importId: string }>('/imports', { method: 'POST', body: JSON.stringify({ action: 'start', source: s.source, label: s.file }) });
-      for (let i = 0; i < s.contacts.length; i += BATCH) {
-        await api('/imports', { method: 'POST', body: JSON.stringify({ action: 'batch', importId, contacts: s.contacts.slice(i, i + BATCH) }) });
-        setStage({ kind: 'sending', done: Math.min(i + BATCH, s.contacts.length), total: s.contacts.length });
-      }
-      const r = await api<{ added: number; merged: number; skipped: number }>('/imports', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'finish', importId, rowsRead: s.rows, skipped: s.skipped }),
-      });
+      const r = await sendContacts(api, { source: s.source, label: s.file, contacts: s.contacts, rows: s.rows, skipped: s.skipped }, (done, total) =>
+        setStage({ kind: 'sending', done, total }),
+      );
       setStage({ kind: 'done', added: r.added, merged: r.merged, skipped: r.skipped });
       onDone();
     } catch (e) {

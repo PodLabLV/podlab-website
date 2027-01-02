@@ -16,9 +16,10 @@ export const maxDuration = 300;
  * cookie nonce, stores the encrypted refresh token, starts the first sync in
  * the background and sends the customer back to Messenger Lab.
  */
-const back = (status: string) => {
-  const res = NextResponse.redirect(`${SITE_URL}/portal/messenger?google=${status}`, 303);
+const backTo = (page: string, status: string) => {
+  const res = NextResponse.redirect(`${SITE_URL}${page}?google=${status}`, 303);
   res.cookies.set('messenger_oauth', '', { path: '/api/portal/messenger/google', maxAge: 0 });
+  res.cookies.set('messenger_oauth_back', '', { path: '/api/portal/messenger/google', maxAge: 0 });
   return res;
 };
 
@@ -30,6 +31,9 @@ const sameNonce = (a: string, b: string) => {
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
+  // Started from the setup screens: go back there. A fixed page, never a URL from the request.
+  const page = /(?:^|;\s*)messenger_oauth_back=setup(?:;|$)/.test(req.headers.get('cookie') ?? '') ? '/portal/messenger/setup' : '/portal/messenger';
+  const back = (status: string) => backTo(page, status);
   if (url.searchParams.get('error')) return back('canceled');
   const code = url.searchParams.get('code');
   const state = readState(url.searchParams.get('state') ?? '');
