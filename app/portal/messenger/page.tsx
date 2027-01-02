@@ -279,8 +279,9 @@ export default function MessengerHome() {
         <Card className="p-6">
           <p className="portal-label text-p-ink">iPhone contacts</p>
           <p className="mt-2 text-sm text-p-ink/75">
-            On a Mac: open Contacts, select all, then File, Export, Export vCard. On iCloud.com: Contacts, select all, then Export vCard. About five minutes.
+            On your iPhone: open Contacts, tap Lists, press and hold All Contacts, tap Export, then Done, then Save to Files. Open this page on your phone and choose that file. About two minutes.
           </p>
+          <p className="mt-2 text-sm text-p-ink/60">On a Mac: Contacts, select all, File, Export, Export vCard.</p>
           <p className="mt-2 text-sm text-p-ink/60">If your iPhone syncs with Google, connecting Google covers it.</p>
           <div className="mt-4">{!ro && <Upload onDone={load} />}</div>
         </Card>
