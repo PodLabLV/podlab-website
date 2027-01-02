@@ -12,15 +12,12 @@ import { hasContactPicker, pickerContacts, type PickedContact } from '@/lib/mess
 import type { Contact, SourceKind } from '@/lib/messenger/normalize';
 import { useMessengerApi } from '@/components/portal/messenger/ui';
 import { sendContacts } from '@/components/portal/messenger/send';
-import { DoneThenSave, HoldAllContacts, OpenContacts, TapLists } from '@/components/portal/messenger/PhoneMock';
+import IphoneExport from '@/components/portal/messenger/IphoneExport';
 
 type Screen =
   | 'phone'
   | 'unsure'
   | 'iphone1'
-  | 'iphone2'
-  | 'iphone3'
-  | 'iphone4'
   | 'iphoneFile'
   | 'android'
   | 'androidFile'
@@ -47,11 +44,8 @@ const backBtn = 'flex min-h-[56px] items-center px-2 text-[18px] text-p-ink/75 u
 
 // Where each screen sits in its path, for the "Step 2 of 6" line.
 const STEP: Partial<Record<Screen, [number, number]>> = {
-  iphone1: [2, 6],
-  iphone2: [3, 6],
-  iphone3: [4, 6],
-  iphone4: [5, 6],
-  iphoneFile: [6, 6],
+  iphone1: [2, 3],
+  iphoneFile: [3, 3],
   android: [2, 2],
   androidFile: [2, 2],
   google: [2, 2],
@@ -274,29 +268,26 @@ export default function MessengerSetup() {
       )}
 
       {screen === 'iphone1' && (
-        <Picture title="Open your Contacts app" body="Leave this page open. Go to your home screen and tap Contacts. Then come back here." next={() => go('iphone2')}>
-          <OpenContacts />
-        </Picture>
-      )}
-      {screen === 'iphone2' && (
-        <Picture title="Tap Lists" body="It's in the top left corner of Contacts." next={() => go('iphone3')}>
-          <TapLists />
-        </Picture>
-      )}
-      {screen === 'iphone3' && (
-        <Picture title="Press and hold All Contacts" body="Keep your finger on All Contacts until a menu opens. Then tap Export." next={() => go('iphone4')}>
-          <HoldAllContacts />
-        </Picture>
-      )}
-      {screen === 'iphone4' && (
-        <Picture title="Tap Done, then Save to Files" body="Tap Done in the top right. Then tap Save to Files, then Save. Now come back to this page." next={() => go('iphoneFile')}>
-          <DoneThenSave />
-        </Picture>
+        <>
+          <Title>Save your contacts to a file</Title>
+          <Body>Watch how it&apos;s done, then do the same on your phone. Leave this page open while you do it.</Body>
+          <p className="mt-4 border-l-4 border-p-brand bg-p-card px-4 py-3 text-[18px] font-semibold text-p-ink">
+            The trick: press and hold your finger on All Contacts until Export pops up.
+          </p>
+          <div className="mt-8">
+            <IphoneExport />
+          </div>
+          <div className="mt-8">
+            <button type="button" className={bigBtn} onClick={() => go('iphoneFile')}>
+              I saved the file
+            </button>
+          </div>
+        </>
       )}
       {screen === 'iphoneFile' && (
         <>
           <Title>Choose the file you just saved</Title>
-          <Body>Tap the green button. Tap Choose File, then tap the contacts file. It is usually at the top, under Recents.</Body>
+          <Body>Tap the green button, then tap the file called All Contacts. It&apos;s usually at the top, under Recents.</Body>
           <div className="mt-8">{chooseFile}</div>
         </>
       )}
@@ -447,21 +438,6 @@ function Title({ children }: { children: ReactNode }) {
 
 function Body({ children }: { children: ReactNode }) {
   return <p className="mt-4 text-[19px] leading-relaxed text-p-ink/85">{children}</p>;
-}
-
-function Picture({ title, body, next, children }: { title: string; body: string; next: () => void; children: ReactNode }) {
-  return (
-    <>
-      <Title>{title}</Title>
-      <Body>{body}</Body>
-      <div className="mt-8">{children}</div>
-      <div className="mt-8">
-        <button type="button" className={bigBtn} onClick={next}>
-          I did that
-        </button>
-      </div>
-    </>
-  );
 }
 
 function Bar({ done, total }: { done: number; total: number }) {
